@@ -231,9 +231,9 @@ async function decode(buf) {
   return out;
 }
 async function loadClip(key) {
-  for (const ext of ["m4a", "mp3", "wav", "aac"]) {
+  for (const dir of ["./audio/", "./audio/audio/", "./"]) for (const ext of ["m4a", "mp3", "wav", "aac"]) {
     try {
-      const r = await fetch(`./audio/${key}.${ext}`, { cache: "no-store" });
+      const r = await fetch(`${dir}${key}.${ext}`, { cache: "no-store" });
       if (!r.ok || (r.headers.get("content-type") || "").includes("text/html")) continue;
       clips[key] = await decode(await r.arrayBuffer()); audioReport.own.push(key); return;
     } catch (e) {}
