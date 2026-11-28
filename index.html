@@ -148,11 +148,12 @@ const G = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/";
 // مدل سبک سریع‌تر است و روی گوشی روان‌تر کار می‌کند
 const J = "https://cdn.jsdelivr.net/npm/pose-landmarker-react-native@0.1.0/android/src/main/assets/models/";
 const MODELS = [
-  ["./pose_landmarker_lite.task", "سبک (محلی)"],
-  [J + "pose_landmarker_lite.task", "سبک (jsDelivr)"],
-  [G + "pose_landmarker_lite/float16/1/pose_landmarker_lite.task", "سبک (گوگل)"],
-  [J + "pose_landmarker_full.task", "کامل (jsDelivr)"]
+  [J + "pose_landmarker_full.task", "کامل (jsDelivr)", ["GPU"]],
+  ["./pose_landmarker_lite.task", "سبک (محلی)", ["GPU", "CPU"]],
+  [J + "pose_landmarker_lite.task", "سبک (jsDelivr)", ["GPU", "CPU"]],
+  [G + "pose_landmarker_lite/float16/1/pose_landmarker_lite.task", "سبک (گوگل)", ["GPU", "CPU"]]
 ];
+let modelName = "", switching = false, noDowngrade = false;
 
 const $ = id => document.getElementById(id);
 const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
@@ -314,23 +315,24 @@ function checkBrightness() {
   return s / (d.length / 4);
 }
 
-async function loadModel() {
-  show("در حال بارگذاری…");
+async function loadModel(skipFull) {
+  if (!skipFull) show("در حال بارگذاری…");
   const fileset = await FilesetResolver.forVisionTasks(WASM);
-  for (const [path, name] of MODELS) for (const delegate of ["GPU", "CPU"]) {
+  for (const [path, name, dels] of MODELS) for (const delegate of dels) {
+    if (skipFull && name.startsWith("کامل")) continue;
     try {
       const lm = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: path, delegate }, runningMode: "VIDEO", numPoses: 1,
         minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4
       });
-      log(`مدل: ${name}، ${delegate}`); $("audioStatus").insertAdjacentHTML("beforeend", `<br>مدل: ${name}`); return lm;
+      modelName = name; log(`مدل: ${name}، ${delegate}`); $("audioStatus").insertAdjacentHTML("beforeend", `<br>مدل: ${name}`); return lm;
     } catch (e) {}
   }
   throw new Error("model");
 }
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 720 }, height: { ideal: 960 } }, audio: false });
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 640 } }, audio: false });
   video.srcObject = stream; await video.play();
   stage.classList.toggle("mirror", facing === "user");
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
@@ -501,6 +503,33 @@ function processPose(lm2, lmW, now) {
 }
 
 let fpsN = 0, fpsT = 0, fps = 0;
+const small = document.createElement("canvas"), sctx = small.getContext("2d");
+let lastVT = -1, inferMs = 0, inferN = 0;
+class OneEuro {
+  constructor(mc, b) { this.mc = mc; this.b = b; this.v = null; this.dv = 0; this.t = 0; }
+  f(x, t) {
+    if (this.v === null) { this.v = x; this.t = t; return x; }
+    const dt = Math.max((t - this.t) / 1000, 1e-3); this.t = t;
+    const a = c => 1 / (1 + 1 / (2 * Math.PI * c * dt));
+    this.dv += a(1) * ((x - this.v) / dt - this.dv);
+    this.v += a(this.mc + this.b * Math.abs(this.dv)) * (x - this.v); return this.v;
+  }
+}
+class LmSmooth {
+  constructor(mc, b) { this.mc = mc; this.b = b; this.f = []; }
+  apply(lms, t) {
+    return lms.map((p, i) => {
+      const F = this.f[i] || (this.f[i] = [0, 1, 2].map(() => new OneEuro(this.mc, this.b)));
+      return { x: F[0].f(p.x, t), y: F[1].f(p.y, t), z: F[2].f(p.z ?? 0, t), visibility: p.visibility };
+    });
+  }
+}
+const smooth2 = new LmSmooth(1.2, 6), smoothW = new LmSmooth(1.2, 3);
+async function downgrade() {
+  if (switching || noDowngrade) return; switching = true; log("مدل سبک‌تر بارگذاری می‌شود (گوشی کند است)");
+  try { const lm = await loadModel(true); try { landmarker.close(); } catch (e) {} landmarker = lm; } catch (e) { noDowngrade = true; }
+  inferN = 0; inferMs = 0; switching = false;
+}
 function loop() {
   if (!running) return;
   const now = performance.now();
@@ -515,13 +544,22 @@ function loop() {
       lastBrightT = now; const wasDark = dark; dark = checkBrightness() < 55;
       if (dark && phase !== "down" && (!wasDark || now - lastIssueT > 15000)) { show(SHORT.light, "warn"); speak("light", 0); lastIssueT = now; }
     }
-    const res = landmarker.detectForVideo(video, now);
+    if (switching || video.currentTime === lastVT) { requestAnimationFrame(loop); return; }
+    lastVT = video.currentTime;
+    const sw = 360, sh = Math.round(360 * video.videoHeight / video.videoWidth);
+    if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
+    sctx.drawImage(video, 0, 0, sw, sh);
+    const t0 = performance.now();
+    const res = landmarker.detectForVideo(small, now);
+    const dtI = performance.now() - t0; inferMs = inferMs ? 0.9 * inferMs + 0.1 * dtI : dtI; inferN++;
+    if (modelName.startsWith("کامل") && inferN > 45 && inferMs > 60) downgrade();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (res.landmarks && res.landmarks.length && res.worldLandmarks && res.worldLandmarks.length) {
+      const l2 = smooth2.apply(res.landmarks[0], now), lw = smoothW.apply(res.worldLandmarks[0], now);
       const du = new DrawingUtils(ctx);
-      du.drawConnectors(res.landmarks[0], PoseLandmarker.POSE_CONNECTIONS, { color: "#5DCAA5", lineWidth: 4 });
-      du.drawLandmarks(res.landmarks[0], { color: "#FAC775", radius: 4 });
-      processPose(res.landmarks[0], res.worldLandmarks[0], now);
+      du.drawConnectors(l2, PoseLandmarker.POSE_CONNECTIONS, { color: "#5DCAA5", lineWidth: 4 });
+      du.drawLandmarks(l2, { color: "#FAC775", radius: 4 });
+      processPose(l2, lw, now);
     } else if (phase !== "down" && phase !== "rest" && phase !== "finished" && now - lastIssueT > 12000) {
       show("جلوی دوربین بایست", "warn"); speak("start", 0); lastIssueT = now;
     }
