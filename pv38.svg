@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="360" id="demoSvg" viewBox="0 0 300 360" role="img" aria-label="نمایش حرکت Mini Squat">
+      <rect x="0" y="0" width="300" height="360" fill="#20242c"/>
+      <rect x="0" y="330" width="300" height="30" fill="#2c313a"/>
+      <g opacity="0.25" stroke="#a9a79f" stroke-width="4" fill="none"><path d="M30 258 H90 V330 M30 258 V196 M40 330 V258"/></g>
+      <line id="dShoe" x1="155" y1="326" x2="197" y2="326" stroke="#111" stroke-width="12" stroke-linecap="round"/>
+      <line id="dShank" x1="165" y1="322" x2="185.58282276626127" y2="255.0944889641169" stroke="#E2B48C" stroke-width="16" stroke-linecap="round"/>
+      <line id="dThigh" x1="185.58282276626127" y1="255.0944889641169" x2="159.184210816609" y2="185.96335786436072" stroke="#555551" stroke-width="22" stroke-linecap="round"/>
+      <line id="dTrunk" x1="161.184210816609" y1="179.96335786436072" x2="184.86934676762203" y2="128.70063571324658" stroke="#378ADD" stroke-width="32" stroke-linecap="round"/>
+      <line id="dNeck" x1="186.86934676762203" y1="118.7006357132466" x2="191.00977476353978" y2="101.7006357132466" stroke="#E2B48C" stroke-width="12" stroke-linecap="round"/>
+      <circle id="dHair" cx="189.00977476353978" cy="88.7006357132466" r="16" fill="#3b2a20"/>
+      <circle id="dHead" cx="193.00977476353978" cy="91.7006357132466" r="14" fill="#E2B48C"/>
+      <line id="dUArm" x1="186.86934676762203" y1="124.7006357132466" x2="224.75564883664632" y2="137.19756828931276" stroke="#185FA5" stroke-width="14" stroke-linecap="round"/>
+      <line id="dFArm" x1="224.75564883664632" y1="137.19756828931276" x2="258.3182818491279" y2="142.63352867083515" stroke="#E2B48C" stroke-width="11" stroke-linecap="round"/>
+      <path id="dArc" fill="none" stroke="#FAC775" stroke-width="3"/>
+      <text id="dTxt" x="150" y="28" text-anchor="middle" fill="#f1efe8" font-size="18">زاویه‌ی زانو: ۰°</text>
+      <text id="dTip" x="150" y="52" text-anchor="middle" fill="#a9a79f" font-size="14">لگن عقب، مثل نشستن روی صندلی</text>
+    </svg>
