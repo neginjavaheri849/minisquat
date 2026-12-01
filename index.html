@@ -101,6 +101,8 @@
   </div>
   <div class="row">
     <button id="flipBtn" class="secondary">تغییر دوربین</button>
+    <select id="camSel" style="display:none"></select>
+    <button id="reportBtn" class="secondary">ذخیره‌ی گزارش</button>
     <button id="voiceBtn" class="secondary">صدا: روشن</button>
     <button id="testBtn" class="secondary">تست صدا 🔊</button>
     <button id="demoBtn" class="secondary">دیدن دوباره‌ی حرکت</button>
@@ -330,12 +332,43 @@ async function loadModel(skipFull) {
   }
   throw new Error("model");
 }
+let camId = "";
+const rec = [], repLog = []; let sessionT0 = 0;
 async function startCamera() {
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 640 } }, audio: false });
+  const size = { width: { ideal: 480 }, height: { ideal: 640 } };
+  const v = camId ? { deviceId: { exact: camId }, ...size } : { facingMode: facing, ...size };
+  stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false });
   video.srcObject = stream; await video.play();
-  stage.classList.toggle("mirror", facing === "user");
+  const tr = stream.getVideoTracks()[0], st = tr.getSettings ? tr.getSettings() : {};
+  stage.classList.toggle("mirror", st.facingMode ? st.facingMode === "user" : (!camId && facing === "user"));
+  try {
+    const cap = tr.getCapabilities ? tr.getCapabilities() : {};
+    if (cap.zoom && cap.zoom.min < (st.zoom || 1)) { await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); log(`زوم روی کمترین مقدار: ${cap.zoom.min}`); }
+  } catch (e) {}
   canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  fillCams();
+}
+async function fillCams() {
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("camSel"); if (cams.length < 2) return;
+    sel.innerHTML = "";
+    const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "دوربین: خودکار"; sel.appendChild(o0);
+    cams.forEach((c, i) => { const o = document.createElement("option"); o.value = c.deviceId; o.textContent = c.label || ("دوربین " + (i + 1)); sel.appendChild(o); });
+    sel.value = camId; sel.style.display = "";
+  } catch (e) {}
+}
+function saveReport() {
+  const lines = ["# tekrar-ha", "set,rep,result,depth_deg,trunk_deg,duration_s,hip_drop_pct"];
+  repLog.forEach(r => lines.push(r.join(",")));
+  lines.push("", "# frame-ha", "time_s,knee_rel_deg,trunk_deg,phase,view,reps");
+  rec.forEach(r => lines.push(r.join(",")));
+  const name = `minisquat_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  const file = new File(["\ufeff" + lines.join("\n")], name, { type: "text/csv" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 
 function setCount() {
@@ -353,6 +386,7 @@ function evaluateRep(dur) {
   else if (dur < c.minDur) { key = "fast"; kind = "warn"; }
   if (key === "good") { good++; totalGood++; }
   setCount();
+  repLog.push([setNo, reps, key, maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
   log(`ست ${setNo}، تکرار ${reps}: عمق ${maxRel.toFixed(0)}°، تنه ${maxTrunk.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(0)}٪، ${(dur / 1000).toFixed(1)} ثانیه — ${key === "good" ? "درست" : PHRASES[key]}`);
   const num = "n" + Math.min(reps, 10);
   const praise = good % 3 === 0 ? (good % 6 === 0 ? "good" : "afarin") : null;
@@ -461,6 +495,7 @@ function processPose(lm2, lmW, now) {
     }
   }
   $("angleBadge").textContent = `${view === "front" ? "جلو" : "پهلو"} · زانو ${rel.toFixed(0)}° · تنه ${sTrunk.toFixed(0)}° · ${phase === "down" ? "⬇" : "⬆"} · ${fps}fps`;
+  if (rec.length < 60000) rec.push([((now - sessionT0) / 1000).toFixed(2), rel.toFixed(1), sTrunk.toFixed(1), phase, view, reps]);
   if (setDone || phase === "rest" || phase === "finished") return;
 
   if (phase === "up" && rel < 10) { base = 0.97 * base + 0.03 * sFlex; standHipY = 0.97 * standHipY + 0.03 * hipM.y; }
@@ -496,6 +531,7 @@ function processPose(lm2, lmW, now) {
           show(SHORT.notsquat, "bad");
           if (now - lastNotSquatT > 20000) { speak("notsquat", 2); lastNotSquatT = now; }
           log(`شمرده نشد: ${why.join("، ")} (عمق ${maxRel.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(1)}٪)`);
+          repLog.push([setNo, "-", "not_counted", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
         } else evaluateRep(dur);
       }
     }
@@ -524,7 +560,7 @@ class LmSmooth {
     });
   }
 }
-const smooth2 = new LmSmooth(1.2, 6), smoothW = new LmSmooth(1.2, 3);
+const smooth2 = new LmSmooth(0.7, 4), smoothW = new LmSmooth(0.7, 2);
 async function downgrade() {
   if (switching || noDowngrade) return; switching = true; log("مدل سبک‌تر بارگذاری می‌شود (گوشی کند است)");
   try { const lm = await loadModel(true); try { landmarker.close(); } catch (e) {} landmarker = lm; } catch (e) { noDowngrade = true; }
@@ -652,7 +688,7 @@ $("startBtn").onclick = async () => {
     $("intro").style.display = "none"; demoOn = false; $("stage").classList.add("on");
     if (!landmarker) landmarker = await loadModel();
     await startCamera();
-    running = true; $("stopBtn").disabled = false;
+    running = true; $("stopBtn").disabled = false; rec.length = 0; repLog.length = 0; sessionT0 = performance.now();
     phase = "calib"; calibBuf = []; sFlex = null; sTrunk = null; flexBuf = []; trunkBuf = [];
     setNo = 1; reps = 0; good = 0; setDone = false; totalReps = 0; totalGood = 0;
     setCount();
@@ -673,9 +709,14 @@ $("nextSetBtn").onclick = () => { if (running) startNextSet(); };
 $("bigBtn").onclick = () => { stage.classList.add("on", "big"); window.scrollTo(0, 0); };
 $("exitBig").onclick = () => stage.classList.remove("big");
 $("flipBtn").onclick = async () => {
-  facing = facing === "user" ? "environment" : "user";
+  facing = facing === "user" ? "environment" : "user"; camId = "";
   if (running) { try { await startCamera(); phase = "calib"; calibBuf = []; } catch (e) { log("تغییر دوربین ممکن نشد"); } }
 };
+$("camSel").onchange = async () => {
+  camId = $("camSel").value;
+  if (running) { try { await startCamera(); phase = "calib"; calibBuf = []; } catch (e) { log("این دوربین باز نشد"); camId = ""; } }
+};
+$("reportBtn").onclick = () => { if (!rec.length && !repLog.length) { show("هنوز داده‌ای ثبت نشده", "warn"); return; } saveReport(); };
 $("voiceBtn").onclick = () => {
   voiceOn = !voiceOn; $("voiceBtn").textContent = "صدا: " + (voiceOn ? "روشن" : "خاموش");
   if (!voiceOn) stopSpeech();
