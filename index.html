@@ -190,7 +190,7 @@ const clips = {};
 let queue = [], playing = false, curSrc = null, lastSpeakT = 0, lastKey = "", lastKeyT = 0;
 
 // وضعیت حرکت: calib → up ⇄ down
-let lastNotSquatT = 0, view = "side", standHipY = 0, legLen = 1, ankleStart = null, maxHipDrop = 0, maxValgus = 0, minBoth = 0, maxAnkleMove = 0, cuedValgus = false, calibGeo = [];
+let lastNotSquatT = 0, lastLowT = 0, view = "side", standHipY = 0, legLen = 1, ankleStart = null, maxHipDrop = 0, maxValgus = 0, minBoth = 0, maxAnkleMove = 0, cuedValgus = false, calibGeo = [];
 let phase = "calib", calibBuf = [], base = 0, baseL = 0, baseR = 0, relBuf = [], sRel = null, downSince = 0, lockedSide = null, weakSince = 0, upFrames = 0, lastRepT = 0, cuedDeep = false;
 let maxRel = 0, maxTrunk = 0, repStart = 0, cuedEnough = false, cuedTrunk = false;
 let reps = 0, good = 0, setDone = false, setNo = 1, restEnd = 0, totalGood = 0, totalReps = 0;
@@ -426,10 +426,11 @@ function processPose(lm2, lmW, now) {
   else weakSince = 0;
   const side = lockedSide || best;
   const need = view === "front" ? core : side.slice(0, 3);
-  const okVis = need.every(i => V(i) > 0.3);
-  const inFrame = [...need, 11, 12].every(i => lm2[i].x > 0.01 && lm2[i].x < 0.99 && lm2[i].y > 0.01 && lm2[i].y < 0.99);
+  const okVis = need.every(i => V(i) > (phase === "down" ? 0.15 : 0.3));
+  const inFrame = need.every(i => lm2[i].x > -0.02 && lm2[i].x < 1.02 && lm2[i].y > -0.02 && lm2[i].y < 1.02);
   if (!(okVis && inFrame)) {
     lostFrames++;
+    if (sessionT0 && rec.length < 60000) rec.push([((now - sessionT0) / 1000).toFixed(2), "", "", "lost", view, reps]);
     if (lostFrames > 8) {
       $("angleBadge").textContent = "زانو: –";
       if (phase !== "down" && phase !== "rest" && phase !== "finished" && now - lastIssueT > 10000) { show(SHORT.frame, "warn"); speak("frame", 0); lastIssueT = now; }
@@ -502,9 +503,10 @@ function processPose(lm2, lmW, now) {
   if (rec.length < 60000) rec.push([((now - sessionT0) / 1000).toFixed(2), rel.toFixed(1), sTrunk.toFixed(1), phase, view, reps]);
   if (setDone || phase === "rest" || phase === "finished") return;
 
+  if (phase === "up" && rel < 5) lastLowT = now;
   if (phase === "up" && rel < 10) { baseL = 0.97 * baseL + 0.03 * flexL; baseR = 0.97 * baseR + 0.03 * flexR; standHipY = 0.97 * standHipY + 0.03 * hipM.y; }
   if (phase === "up" && rel > 15 && now - lastRepT > 700) {
-    phase = "down"; maxRel = rel; maxTrunk = sTrunk; repStart = now; upFrames = 0;
+    phase = "down"; maxRel = rel; maxTrunk = sTrunk; repStart = now - lastLowT < 3000 ? lastLowT : now; upFrames = 0;
     cuedEnough = false; cuedTrunk = false; cuedDeep = false; cuedValgus = false;
     maxHipDrop = hipDrop; maxValgus = valgus; maxAnkleMove = ankleMove;
     minBoth = view === "front" ? Math.min(flexL - baseL, flexR - baseR) : rel; downSince = now;
