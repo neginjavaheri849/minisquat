@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>تمرین Mini Squat — نسخه ۱٫۱۰</title>
+<style>
+  :root { --bg:#0f1115; --card:#1a1d24; --text:#f1efe8; --muted:#a9a79f; --ok:#1d9e75; --warn:#ef9f27; --bad:#e24b4a; --accent:#378add; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Tahoma, "Vazirmatn", sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:12px 16px; font-size:17px; font-weight:bold; }
+  .wrap { max-width:720px; margin:0 auto; padding:0 12px 24px; }
+  .intro { background:var(--card); border-radius:12px; padding:14px; }
+  .intro h2 { margin:0 0 8px; font-size:20px; }
+  .demo { width:100%; max-height:52vh; background:#000; border-radius:10px; display:block; }
+  .intro ul { margin:10px 0 0; padding-inline-start:20px; line-height:2; font-size:17px; }
+  .stage { position:relative; width:100%; background:#000; border-radius:12px; overflow:hidden; aspect-ratio:3/4; border:8px solid transparent; transition:border-color .2s; display:none; }
+  .stage.on { display:block; }
+  .stage.ok { border-color:var(--ok); } .stage.warn { border-color:var(--warn); } .stage.bad { border-color:var(--bad); }
+  .stage.big { position:fixed; inset:0; z-index:10; aspect-ratio:auto; border-radius:0; }
+  .stage.mirror video.cam, .stage.mirror canvas { transform:scaleX(-1); }
+  video.cam, canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .ovCount { position:absolute; top:8px; left:12px; font-size:96px; font-weight:bold; line-height:1; text-shadow:0 0 12px #000, 0 0 4px #000; }
+  .ovCount small { display:block; font-size:22px; font-weight:normal; }
+  .ovMsg { position:absolute; left:0; right:0; bottom:0; padding:16px 12px 20px; font-size:34px; font-weight:bold; text-align:center; background:rgba(0,0,0,.65); line-height:1.5; }
+  .ovMsg.ok { background:rgba(15,110,86,.85); } .ovMsg.warn { background:rgba(133,79,11,.9); } .ovMsg.bad { background:rgba(163,45,45,.9); }
+  .ovBadge { position:absolute; top:10px; right:10px; background:rgba(0,0,0,.6); padding:6px 10px; border-radius:8px; font-size:16px; }
+  .ovExit { position:absolute; top:10px; right:10px; display:none; font-size:16px; padding:10px 14px; min-width:0; flex:none; }
+  .stage.big .ovExit { display:block; } .stage.big .ovBadge { top:60px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .stat { background:var(--card); border-radius:12px; padding:10px; text-align:center; }
+  .stat b { display:block; font-size:28px; } .stat span { color:var(--muted); font-size:13px; }
+  .row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  button { flex:1; min-width:120px; padding:14px; font-size:16px; border:0; border-radius:12px; background:var(--accent); color:#fff; font-family:inherit; }
+  button.secondary { background:#33373f; } button:disabled { opacity:.5; }
+  details { margin-top:14px; background:var(--card); border-radius:12px; padding:10px 14px; }
+  summary { cursor:pointer; font-weight:bold; }
+  label { display:flex; justify-content:space-between; align-items:center; margin:8px 0; gap:8px; }
+  input[type=number] { width:80px; padding:6px; border-radius:8px; border:1px solid #444; background:#111; color:var(--text); font-size:16px; text-align:center; }
+  .help { color:var(--muted); font-size:14px; line-height:1.8; }
+  .log { margin-top:12px; font-size:14px; color:var(--muted); line-height:1.9; max-height:200px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>تمرین Mini Squat · نسخه ۱٫۱۰</header>
+<div class="wrap">
+
+  <div class="intro" id="intro">
+    <h2>اول حرکت رو ببین</h2>
+    <video class="demo" id="demoVideo" playsinline muted loop autoplay style="display:none"></video>
+    <img class="demo" id="demoImg" alt="نمایش حرکت Mini Squat" style="display:none; object-fit:contain">
+    <svg class="demo" id="demoSvg" viewBox="0 0 300 360" role="img" aria-label="نمایش حرکت Mini Squat">
+      <rect x="0" y="0" width="300" height="360" fill="#20242c"/>
+      <rect x="0" y="330" width="300" height="30" fill="#2c313a"/>
+      <g opacity="0.25" stroke="#a9a79f" stroke-width="4" fill="none"><path d="M30 258 H90 V330 M30 258 V196 M40 330 V258"/></g>
+      <line id="dShoe" stroke="#111" stroke-width="12" stroke-linecap="round"/>
+      <line id="dShank" stroke="#E2B48C" stroke-width="16" stroke-linecap="round"/>
+      <line id="dThigh" stroke="#555551" stroke-width="22" stroke-linecap="round"/>
+      <line id="dTrunk" stroke="#378ADD" stroke-width="32" stroke-linecap="round"/>
+      <line id="dNeck" stroke="#E2B48C" stroke-width="12" stroke-linecap="round"/>
+      <circle id="dHair" r="16" fill="#3b2a20"/>
+      <circle id="dHead" r="14" fill="#E2B48C"/>
+      <line id="dUArm" stroke="#185FA5" stroke-width="14" stroke-linecap="round"/>
+      <line id="dFArm" stroke="#E2B48C" stroke-width="11" stroke-linecap="round"/>
+      <path id="dArc" fill="none" stroke="#FAC775" stroke-width="3"/>
+      <text id="dTxt" x="150" y="28" text-anchor="middle" fill="#f1efe8" font-size="18">زاویه‌ی زانو: ۰°</text>
+      <text id="dTip" x="150" y="52" text-anchor="middle" fill="#a9a79f" font-size="14">لگن عقب، مثل نشستن روی صندلی</text>
+    </svg>
+    <ul>
+      <li>پاها به عرض لگن، پنجه‌ها کمی رو به بیرون</li>
+      <li>لگن رو عقب ببر، مثل نشستن روی صندلی</li>
+      <li>فقط تا نیمه پایین برو (حدود ۳۰ تا ۴۵ درجه)</li>
+      <li>تنه صاف، زانو جلوتر از نوک پا نره</li>
+      <li>آروم: دو ثانیه پایین، دو ثانیه بالا</li>
+    </ul>
+    <div class="row"><button id="introBtn">دیدم، بریم تمرین</button></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <video class="cam" id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="ovCount"><span id="ovReps">0</span><small id="ovTarget">از ۱۰</small></div>
+    <div class="ovBadge" id="angleBadge">زانو: –</div>
+    <button class="ovExit secondary" id="exitBig">خروج</button>
+    <div class="ovMsg" id="msg">دکمه‌ی «شروع» را بزنید</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b id="reps">0</b><span>تکرار</span></div>
+    <div class="stat"><b id="good">0</b><span>تکرار درست</span></div>
+    <div class="stat"><b id="target">10</b><span>هدف این ست</span></div>
+  </div>
+
+  <div class="row">
+    <button id="startBtn">شروع</button>
+    <button id="stopBtn" class="secondary" disabled>توقف</button>
+  </div>
+  <div class="row">
+    <button id="bigBtn">حالت تمرین (تمام‌صفحه)</button>
+    <button id="nextSetBtn" class="secondary">ست بعدی</button>
+  </div>
+  <div class="row">
+    <button id="flipBtn" class="secondary">تغییر دوربین</button>
+    <select id="camSel" style="display:none"></select>
+    <button id="reportBtn" class="secondary">ذخیره‌ی گزارش</button>
+    <button id="voiceBtn" class="secondary">صدا: روشن</button>
+    <button id="testBtn" class="secondary">تست صدا 🔊</button>
+    <button id="demoBtn" class="secondary">دیدن دوباره‌ی حرکت</button>
+  </div>
+
+  <details>
+    <summary>راهنمای قرار دادن گوشی</summary>
+    <p class="help">
+      گوشی را در ارتفاع حدود زانو، در فاصله‌ی ۲ تا ۳ متری بگذارید.<br>
+      از <b>پهلو</b> یا <b>رو به</b> دوربین بایستید تا کل بدن، از شانه تا مچ پا، دیده شود. نمای جلو برای دیدن هم‌راستایی زانوها هم مفید است.<br>
+      بعد از «شروع»، چند ثانیه <b>صاف و بی‌حرکت</b> بایستید تا برنامه حالت ایستاده را بشناسد.<br>
+      نور اتاق کافی باشد و شلوار تنگ یا شلوارک بپوشید.
+    </p>
+  </details>
+
+  <details>
+    <summary>تنظیمات فیزیوتراپ</summary>
+    <label>تعداد تکرار هر ست <input type="number" id="setTarget" value="10" min="1" max="10"></label>
+    <label>کمترین عمق قابل‌قبول (درجه) <input type="number" id="minDepth" value="25" min="5" max="90"></label>
+    <label>عمق کافی برای «برگرد بالا» (درجه) <input type="number" id="cueDepth" value="35" min="5" max="90"></label>
+    <label>بیشترین عمق قابل‌قبول (درجه) <input type="number" id="maxDepth" value="50" min="10" max="120"></label>
+    <label>حداکثر خم شدن تنه (درجه) <input type="number" id="maxTrunk" value="30" min="5" max="90"></label>
+    <label>کمترین زمان هر تکرار (ثانیه) <input type="number" id="minDur" value="1.5" min="0.5" max="10" step="0.5"></label>
+    <label>تعداد ست‌ها <input type="number" id="setsN" value="3" min="1" max="10"></label>
+    <label>استراحت بین ست‌ها (ثانیه) <input type="number" id="restS" value="60" min="5" max="300"></label>
+    <p class="help">عمق‌ها نسبت به حالت ایستاده‌ی همان فرد اندازه‌گیری می‌شوند. پیش‌فرض‌ها بر اساس Kisner.</p>
+  </details>
+
+  <details>
+    <summary>وضعیت فایل‌ها</summary>
+    <p class="help" id="audioStatus">بعد از زدن «شروع» نمایش داده می‌شود.</p>
+  </details>
+
+  <div class="log" id="log"></div>
+</div>
+
+<script type="module">
+const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+let lib, WASM;
+try { lib = await import("./mediapipe/vision_bundle.mjs"); WASM = "./mediapipe/wasm"; }
+catch (e) { lib = await import(CDN + "/vision_bundle.mjs"); WASM = CDN + "/wasm"; }
+const { PoseLandmarker, FilesetResolver, DrawingUtils } = lib;
+
+const G = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/";
+// مدل سبک سریع‌تر است و روی گوشی روان‌تر کار می‌کند
+const J = "https://cdn.jsdelivr.net/npm/pose-landmarker-react-native@0.1.0/android/src/main/assets/models/";
+const MODELS = [
+  [J + "pose_landmarker_full.task", "کامل (jsDelivr)", ["GPU"]],
+  ["./pose_landmarker_lite.task", "سبک (محلی)", ["GPU", "CPU"]],
+  [J + "pose_landmarker_lite.task", "سبک (jsDelivr)", ["GPU", "CPU"]],
+  [G + "pose_landmarker_lite/float16/1/pose_landmarker_lite.task", "سبک (گوگل)", ["GPU", "CPU"]]
+];
+let modelName = "", switching = false, noDowngrade = false;
+
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+const msgEl = $("msg"), logEl = $("log"), stage = $("stage");
+const probe = document.createElement("canvas"); probe.width = 32; probe.height = 24;
+const pctx = probe.getContext("2d", { willReadFrequently: true });
+
+const PHRASES = {
+  start:   "گوشی رو هم‌ارتفاع زانو بذار و از پهلو رو به دوربین بایست",
+  frame:   "کمی عقب‌تر برو تا کامل دیده بشی",
+  light:   "نور کمه، لطفاً چراغ رو روشن کن",
+  ready:   "آماده‌ای. آروم، مثل نشستن روی صندلی، تا نیمه پایین برو",
+  enough:  "کافیه، حالا برگرد بالا",
+  shallow: "کمی بیشتر خم شو",
+  deep:    "زیادی پایین رفتی، فقط تا نیمه",
+  trunk:   "سینه بالا، تنه رو صاف نگه دار",
+  fast:    "آروم‌تر؛ دو ثانیه پایین، دو ثانیه بالا",
+  good:    "عالی بود",
+  setdone: "آفرین! این ست تموم شد، یک دقیقه استراحت کن",
+  afarin:  "آفرین",
+  nextset: "استراحت تموم شد، صاف بایست تا ست بعدی شروع بشه",
+  alldone: "آفرین! تمرین امروز تموم شد",
+  valgus:  "زانوها رو هم‌راستای پنجه نگه دار",
+  notsquat: "لگن رو پایین ببر، مثل نشستن روی صندلی"
+};
+const FA_NUM = ["یک","دو","سه","چهار","پنج","شش","هفت","هشت","نه","ده"];
+const SHORT = { frame:"عقب‌تر برو", light:"نور کمه", enough:"کافیه، برگرد بالا", shallow:"بیشتر خم شو", deep:"کمتر خم شو", trunk:"تنه صاف", fast:"آروم‌تر", good:"عالی", setdone:"ست تموم شد", valgus:"زانو هم‌راستای پنجه", notsquat:"اسکات نبود — لگن پایین" };
+
+let landmarker = null, stream = null, running = false, facing = "user";
+let voiceOn = true, faVoice = null, audioCtx = null;
+const clips = {};
+let queue = [], playing = false, curSrc = null, lastSpeakT = 0, lastKey = "", lastKeyT = 0;
+
+// وضعیت حرکت: calib → up ⇄ down
+let lastNotSquatT = 0, view = "side", standHipY = 0, legLen = 1, ankleStart = null, maxHipDrop = 0, maxValgus = 0, minBoth = 0, maxAnkleMove = 0, cuedValgus = false, calibGeo = [];
+let phase = "calib", calibBuf = [], base = 0, baseL = 0, baseR = 0, relBuf = [], sRel = null, downSince = 0, lockedSide = null, weakSince = 0, upFrames = 0, lastRepT = 0, cuedDeep = false;
+let maxRel = 0, maxTrunk = 0, repStart = 0, cuedEnough = false, cuedTrunk = false;
+let reps = 0, good = 0, setDone = false, setNo = 1, restEnd = 0, totalGood = 0, totalReps = 0;
+let flexBuf = [], trunkBuf = [], sFlex = null, sTrunk = null;
+let lastIssueT = 0, lastBrightT = 0, dark = false, lostFrames = 0;
+
+const cfg = () => ({
+  target: Math.min(10, +$("setTarget").value || 10),
+  minDepth: +$("minDepth").value || 25,
+  cueDepth: +$("cueDepth").value || 35,
+  maxDepth: +$("maxDepth").value || 50,
+  maxTrunk: +$("maxTrunk").value || 30,
+  minDur: (+$("minDur").value || 1.5) * 1000,
+  sets: Math.max(1, +$("setsN").value || 3),
+  rest: Math.max(5, +$("restS").value || 60)
+});
+
+function log(t) { logEl.insertAdjacentHTML("afterbegin", `<div>${new Date().toLocaleTimeString("fa-IR")} — ${t}</div>`); }
+function show(text, kind = "") {
+  msgEl.textContent = text; msgEl.className = "ovMsg " + kind;
+  stage.classList.remove("ok", "warn", "bad"); if (kind) stage.classList.add(kind);
+}
+
+// ---------------- صدا ----------------
+const EMBED = {}; // صداها از فایل‌های پوشه‌ی audio خوانده می‌شوند
+let audioReport = { own: [], builtIn: [], fail: [] };
+function decodeRaw(buf) {
+  return new Promise((res, rej) => { const p = audioCtx.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
+}
+// سکوت ابتدا و انتهای فایل‌های ضبط‌شده حذف می‌شود تا صدا بی‌تأخیر پخش شود
+async function decode(buf) {
+  const b = await decodeRaw(buf);
+  const d = b.getChannelData(0), thr = 0.02, pad = Math.floor(0.03 * b.sampleRate);
+  let i0 = 0, i1 = d.length - 1;
+  while (i0 < d.length && Math.abs(d[i0]) < thr) i0++;
+  while (i1 > i0 && Math.abs(d[i1]) < thr) i1--;
+  i0 = Math.max(0, i0 - pad); i1 = Math.min(d.length - 1, i1 + pad);
+  if (i1 - i0 < b.sampleRate * 0.1) return b;
+  const out = audioCtx.createBuffer(b.numberOfChannels, i1 - i0 + 1, b.sampleRate);
+  for (let ch = 0; ch < b.numberOfChannels; ch++) out.copyToChannel(b.getChannelData(ch).subarray(i0, i1 + 1), ch);
+  return out;
+}
+async function loadClip(key) {
+  for (const dir of ["./audio/", "./audio/audio/", "./"]) for (const ext of ["m4a", "mp3", "wav", "aac"]) {
+    try {
+      const r = await fetch(`${dir}${key}.${ext}`, { cache: "no-store" });
+      if (!r.ok || (r.headers.get("content-type") || "").includes("text/html")) continue;
+      clips[key] = await decode(await r.arrayBuffer()); audioReport.own.push(key); return;
+    } catch (e) {}
+  }
+  try { clips[key] = await decode(Uint8Array.from(atob(EMBED[key]), c => c.charCodeAt(0)).buffer); audioReport.builtIn.push(key); }
+  catch (e) { audioReport.fail.push(key); }
+}
+async function loadAllClips() {
+  const keys = [...Object.keys(PHRASES), ...FA_NUM.map((_, i) => "n" + (i + 1))];
+  audioReport = { own: [], builtIn: [], fail: [] };
+  await Promise.all(keys.map(loadClip));
+  $("audioStatus").innerHTML = `صدای فایل‌های پوشه‌ی audio: ${audioReport.own.length}<br>صدای موقت داخلی: ${audioReport.builtIn.length}` +
+    (audioReport.fail.length ? `<br>خطا: ${audioReport.fail.join("، ")}` : "");
+}
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return;
+  faVoice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("fa")) || null;
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+// اولویت صدا: ۳ = پایان ست/تمرین (همه را قطع می‌کند)، ۲ = بازخورد تکرار (قطع نمی‌شود)،
+// ۱ = راهنمای لحظه‌ای (فقط اگر صدایی در حال پخش نیست)، ۰ = هشدارهای عمومی (فقط در سکوت)
+let curPri = -1;
+function stopSpeech() {
+  queue = [];
+  if (curSrc) { try { curSrc.onended = null; curSrc.stop(); } catch (e) {} curSrc = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  playing = false; curPri = -1;
+}
+function playNext() {
+  if (playing || !queue.length) return;
+  const { key, pri } = queue.shift(); playing = true; curPri = pri; lastSpeakT = performance.now();
+  const done = () => { curSrc = null; playing = false; curPri = -1; lastSpeakT = performance.now(); setTimeout(playNext, 150); };
+  if (clips[key]) {
+    const src = audioCtx.createBufferSource(); src.buffer = clips[key];
+    src.connect(audioCtx.destination); src.onended = done; curSrc = src; src.start();
+  } else if (faVoice) {
+    const u = new SpeechSynthesisUtterance(key.startsWith("n") ? FA_NUM[+key.slice(1) - 1] : PHRASES[key]);
+    u.lang = faVoice.lang; u.voice = faVoice; u.onend = done; u.onerror = done; speechSynthesis.speak(u);
+  } else done();
+}
+function speak(keys, pri = 0) {
+  if (!voiceOn) return false;
+  const now = performance.now(); keys = [].concat(keys);
+  if (pri >= 3) { stopSpeech(); }
+  else if (pri === 2) { queue = queue.filter(q => q.pri >= 2).slice(0, 0); }   // صف قدیمی دور ریخته می‌شود، جمله‌ی در حال پخش کامل می‌شود
+  else if (pri === 1) { if (playing || queue.length) return false; }
+  else { const sig = keys.join(","); if (playing || queue.length || now - lastSpeakT < 2500 || (sig === lastKey && now - lastKeyT < 6000)) return false; lastKey = sig; lastKeyT = now; }
+  queue.push(...keys.map(key => ({ key, pri }))); playNext(); return true;
+}
+function beep(freq = 1200, ms = 120) {
+  if (!voiceOn || !audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.frequency.value = freq; g.gain.value = 0.08; o.connect(g); g.connect(audioCtx.destination);
+  o.start(); o.stop(audioCtx.currentTime + ms / 1000);
+}
+
+// ---------------- هندسه ----------------
+function ang3(a, b, c) {
+  const v1 = [a.x - b.x, a.y - b.y, a.z - b.z], v2 = [c.x - b.x, c.y - b.y, c.z - b.z];
+  const d = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
+  const n = Math.hypot(...v1) * Math.hypot(...v2) || 1;
+  return Math.acos(Math.max(-1, Math.min(1, d / n))) * 180 / Math.PI;
+}
+function ang2(a, b, c, W, H) {
+  return ang3({ x: a.x * W, y: a.y * H, z: 0 }, { x: b.x * W, y: b.y * H, z: 0 }, { x: c.x * W, y: c.y * H, z: 0 });
+}
+function median(arr) { const s = [...arr].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
+function filt(buf, v, prev) {
+  buf.push(v); if (buf.length > 5) buf.shift();
+  const m = median(buf);
+  return prev == null ? m : 0.5 * prev + 0.5 * m;
+}
+function checkBrightness() {
+  pctx.drawImage(video, 0, 0, probe.width, probe.height);
+  const d = pctx.getImageData(0, 0, probe.width, probe.height).data;
+  let s = 0; for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  return s / (d.length / 4);
+}
+
+async function loadModel(skipFull) {
+  if (!skipFull) show("در حال بارگذاری…");
+  const fileset = await FilesetResolver.forVisionTasks(WASM);
+  for (const [path, name, dels] of MODELS) for (const delegate of dels) {
+    if (skipFull && name.startsWith("کامل")) continue;
+    try {
+      const lm = await PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: path, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4
+      });
+      modelName = name; log(`مدل: ${name}، ${delegate}`); $("audioStatus").insertAdjacentHTML("beforeend", `<br>مدل: ${name}`); return lm;
+    } catch (e) {}
+  }
+  throw new Error("model");
+}
+let camId = "";
+const rec = [], repLog = []; let sessionT0 = 0;
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  const size = { width: { ideal: 480 }, height: { ideal: 640 } };
+  const v = camId ? { deviceId: { exact: camId }, ...size } : { facingMode: facing, ...size };
+  stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  video.srcObject = stream; await video.play();
+  const tr = stream.getVideoTracks()[0], st = tr.getSettings ? tr.getSettings() : {};
+  stage.classList.toggle("mirror", st.facingMode ? st.facingMode === "user" : (!camId && facing === "user"));
+  try {
+    const cap = tr.getCapabilities ? tr.getCapabilities() : {};
+    if (cap.zoom && cap.zoom.min < (st.zoom || 1)) { await tr.applyConstraints({ advanced: [{ zoom: cap.zoom.min }] }); log(`زوم روی کمترین مقدار: ${cap.zoom.min}`); }
+  } catch (e) {}
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  fillCams();
+}
+async function fillCams() {
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("camSel"); if (cams.length < 2) return;
+    sel.innerHTML = "";
+    const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "دوربین: خودکار"; sel.appendChild(o0);
+    cams.forEach((c, i) => { const o = document.createElement("option"); o.value = c.deviceId; o.textContent = c.label || ("دوربین " + (i + 1)); sel.appendChild(o); });
+    sel.value = camId; sel.style.display = "";
+  } catch (e) {}
+}
+function saveReport() {
+  const lines = ["# tekrar-ha", "set,rep,result,depth_deg,trunk_deg,duration_s,hip_drop_pct"];
+  repLog.forEach(r => lines.push(r.join(",")));
+  lines.push("", "# frame-ha", "time_s,knee_rel_deg,trunk_deg,phase,view,reps");
+  rec.forEach(r => lines.push(r.join(",")));
+  const name = `minisquat_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  const file = new File(["\ufeff" + lines.join("\n")], name, { type: "text/csv" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+function setCount() {
+  $("reps").textContent = reps; $("good").textContent = good; $("ovReps").textContent = reps;
+  $("target").textContent = cfg().target; $("ovTarget").textContent = `از ${cfg().target} · ست ${setNo}/${cfg().sets}`;
+}
+
+function evaluateRep(dur) {
+  const c = cfg(); reps++; totalReps++;
+  let key = "good", kind = "ok";
+  if (maxRel < c.minDepth) { key = "shallow"; kind = "warn"; }
+  else if (maxRel > c.maxDepth) { key = "deep"; kind = "warn"; }
+  else if (maxTrunk > c.maxTrunk) { key = "trunk"; kind = "warn"; }
+  else if (maxValgus > 0.06) { key = "valgus"; kind = "warn"; }
+  else if (dur < c.minDur) { key = "fast"; kind = "warn"; }
+  if (key === "good") { good++; totalGood++; }
+  setCount();
+  repLog.push([setNo, reps, key, maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
+  log(`ست ${setNo}، تکرار ${reps}: عمق ${maxRel.toFixed(0)}°، تنه ${maxTrunk.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(0)}٪، ${(dur / 1000).toFixed(1)} ثانیه — ${key === "good" ? "درست" : PHRASES[key]}`);
+  const num = "n" + Math.min(reps, 10);
+  const praise = good % 3 === 0 ? (good % 6 === 0 ? "good" : "afarin") : null;
+  const alreadyCued = false;
+  if (reps >= c.target) {
+    setDone = true;
+    const last = setNo >= c.sets;
+    show(last ? "تمرین امروز تموم شد ✅" : SHORT.setdone + " ✅", "ok"); beep(1500, 250);
+    const words = key === "good" || alreadyCued ? [num] : [num, key];
+    speak([...words, last ? "alldone" : "setdone"], 3);
+    if (last) { log(`پایان تمرین: ${totalReps} تکرار، ${totalGood} درست`); phase = "finished"; }
+    else { phase = "rest"; restEnd = performance.now() + c.rest * 1000 + 4000; }
+  } else if (key === "good") { show(`${reps} — ${SHORT.good}`, "ok"); beep(1500, 80); speak(praise ? [num, praise] : [num], 2); }
+  else { show(`${reps} — ${SHORT[key]}`, kind); speak(alreadyCued ? [num] : [num, key], 2); }
+}
+
+function startNextSet() {
+  setNo++; reps = 0; good = 0; setDone = false; maxRel = 0; maxTrunk = 0;
+  phase = "calib"; calibBuf = []; lockedSide = null; setCount();
+  show(`ست ${setNo} — صاف بایست`); speak("nextset", 3); log(`شروع ست ${setNo}`);
+}
+
+function processPose(lm2, lmW, now) {
+  const W = canvas.width, H = canvas.height, c = cfg();
+  const L = [23, 25, 27, 11], R = [24, 26, 28, 12];
+  const V = i => lm2[i].visibility ?? 0;
+  const vis = ids => ids.reduce((s, i) => s + V(i), 0);
+  const P = i => ({ x: lm2[i].x * W, y: lm2[i].y * H });
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: ((a.z ?? 0) + (b.z ?? 0)) / 2 });
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  // ---- دیده شدن ----
+  const best = vis(L) >= vis(R) ? L : R;
+  const core = [23, 24, 25, 26, 27, 28];
+  const bothVisible = core.every(i => V(i) > 0.4);
+  if (lockedSide && view === "side" && vis(lockedSide) < 1.2) { if (!weakSince) weakSince = now; else if (now - weakSince > 1500 && best !== lockedSide) { lockedSide = best; log("پای اندازه‌گیری عوض شد"); } }
+  else weakSince = 0;
+  const side = lockedSide || best;
+  const need = view === "front" ? core : side.slice(0, 3);
+  const okVis = need.every(i => V(i) > 0.3);
+  const inFrame = [...need, 11, 12].every(i => lm2[i].x > 0.01 && lm2[i].x < 0.99 && lm2[i].y > 0.01 && lm2[i].y < 0.99);
+  if (!(okVis && inFrame)) {
+    lostFrames++;
+    if (lostFrames > 8) {
+      $("angleBadge").textContent = "زانو: –";
+      if (phase !== "down" && phase !== "rest" && phase !== "finished" && now - lastIssueT > 10000) { show(SHORT.frame, "warn"); speak("frame", 0); lastIssueT = now; }
+    }
+    return;
+  }
+  lostFrames = 0;
+
+  // ---- هندسه ----
+  const hipM = mid(P(23), P(24)), shM = mid(P(11), P(12)), ankM = mid(P(27), P(28));
+  const shoulderW = dist(P(11), P(12)), torso = dist(shM, hipM) || 1;
+  const legNow = dist(hipM, ankM) || 1;
+  if (phase === "calib") view = shoulderW / torso > 0.45 ? "front" : "side";
+  const flexOf = ids => {
+    const [h, k, a] = ids.map(i => lmW[i]);
+    const f3 = 180 - ang3(h, k, a);
+    const f2 = 180 - ang2(lm2[ids[0]], lm2[ids[1]], lm2[ids[2]], W, H);
+    return view === "side" ? 0.6 * f3 + 0.4 * f2 : f3;
+  };
+  let flex, flexL = flexOf(L), flexR = flexOf(R);
+  if (view === "front" && bothVisible) flex = (flexL + flexR) / 2;
+  else flex = side === L ? flexL : flexR;
+  // تنه: خم شدن به جلو از مختصات سه‌بعدی + خم شدن به پهلو از تصویر
+  const hw = mid(lmW[23], lmW[24]), sw = mid(lmW[11], lmW[12]);
+  const tv = [sw.x - hw.x, sw.y - hw.y, sw.z - hw.z];
+  const trunkFwd = Math.acos(Math.max(-1, Math.min(1, -tv[1] / (Math.hypot(...tv) || 1)))) * 180 / Math.PI;
+  const trunkLat = Math.atan2(Math.abs(shM.x - hipM.x), Math.abs(hipM.y - shM.y)) * 180 / Math.PI;
+  const trunk = view === "front" ? Math.max(trunkLat, trunkFwd * 0.8) : trunkFwd;
+  sFlex = filt(flexBuf, flex, sFlex); sTrunk = filt(trunkBuf, trunk, sTrunk);
+  let relRaw;
+  if (view === "front" && bothVisible) relRaw = ((flexL - baseL) + (flexR - baseR)) / 2;
+  else relRaw = side === L ? flexL - baseL : flexR - baseR;
+  if (phase !== "calib") sRel = filt(relBuf, relRaw, sRel);
+  const rel = Math.max(0, sRel ?? 0);
+
+  // ---- تنظیم حالت ایستاده ----
+  if (phase === "calib") {
+    if (calibBuf.length === 0) { flexBuf = []; trunkBuf = []; calibGeo = []; relBuf = []; sRel = null; }
+    calibBuf.push(sFlex); calibGeo.push({ hipY: hipM.y, leg: legNow, ank: ankM, ratio: shoulderW / torso, fL: flexL, fR: flexR });
+    show("صاف و بی‌حرکت بایست…");
+    if (calibBuf.length >= 25) {
+      const last = calibBuf.slice(-15);
+      if (Math.max(...last) - Math.min(...last) < 6) {
+        const g = calibGeo.slice(-15);
+        base = median(last); baseL = median(g.map(x => x.fL)); baseR = median(g.map(x => x.fR)); standHipY = median(g.map(x => x.hipY)); legLen = median(g.map(x => x.leg));
+        ankleStart = g[g.length - 1].ank;
+        view = median(g.map(x => x.ratio)) > 0.45 ? "front" : "side";
+        phase = "up"; lockedSide = view === "side" ? side : null; upFrames = 0;
+        log(`حالت ایستاده ثبت شد — نما: ${view === "front" ? "از جلو" : "از پهلو"}، زاویه‌ی پایه ${base.toFixed(0)}°`);
+        show("آماده‌ای — آروم پایین برو"); speak("ready", 3);
+      } else { calibBuf = calibBuf.slice(-10); calibGeo = calibGeo.slice(-10); }
+    }
+    $("angleBadge").textContent = "در حال تنظیم…";
+    return;
+  }
+  const hipDrop = (hipM.y - standHipY) / legLen;                 // پایین آمدن لگن نسبت به طول پا
+  const ankleMove = ankleStart ? dist(ankM, ankleStart) / legLen : 0;
+  // والگوس (فقط نمای جلو): انحراف داخلی زانو از خط لگن تا مچ
+  let valgus = 0;
+  if (view === "front" && bothVisible) {
+    const midX = hipM.x;
+    for (const [h, k, a] of [[23, 25, 27], [24, 26, 28]]) {
+      const H0 = P(h), K = P(k), A = P(a);
+      const t = (K.y - H0.y) / ((A.y - H0.y) || 1), lineX = H0.x + (A.x - H0.x) * t;
+      const inward = Math.abs(lineX - midX) - Math.abs(K.x - midX);
+      valgus = Math.max(valgus, inward / legLen);
+    }
+  }
+  $("angleBadge").textContent = `${view === "front" ? "جلو" : "پهلو"} · زانو ${rel.toFixed(0)}° · تنه ${sTrunk.toFixed(0)}° · ${phase === "down" ? "⬇" : "⬆"} · ${fps}fps`;
+  if (rec.length < 60000) rec.push([((now - sessionT0) / 1000).toFixed(2), rel.toFixed(1), sTrunk.toFixed(1), phase, view, reps]);
+  if (setDone || phase === "rest" || phase === "finished") return;
+
+  if (phase === "up" && rel < 10) { baseL = 0.97 * baseL + 0.03 * flexL; baseR = 0.97 * baseR + 0.03 * flexR; standHipY = 0.97 * standHipY + 0.03 * hipM.y; }
+  if (phase === "up" && rel > 15 && now - lastRepT > 700) {
+    phase = "down"; maxRel = rel; maxTrunk = sTrunk; repStart = now; upFrames = 0;
+    cuedEnough = false; cuedTrunk = false; cuedDeep = false; cuedValgus = false;
+    maxHipDrop = hipDrop; maxValgus = valgus; maxAnkleMove = ankleMove;
+    minBoth = view === "front" ? Math.min(flexL - baseL, flexR - baseR) : rel; downSince = now;
+  } else if (phase === "down") {
+    maxRel = Math.max(maxRel, rel); maxTrunk = Math.max(maxTrunk, sTrunk);
+    maxHipDrop = Math.max(maxHipDrop, hipDrop); maxValgus = Math.max(maxValgus, valgus); maxAnkleMove = Math.max(maxAnkleMove, ankleMove);
+    if (view === "front") minBoth = Math.max(minBoth, Math.min(flexL - baseL, flexR - baseR));
+    if (now - downSince > 10000) { phase = "up"; upFrames = 0; baseL = flexL; baseR = flexR; relBuf = []; sRel = null; log("حرکت تموم نشد؛ حالت ایستاده دوباره تنظیم شد"); return; }
+    const squatLike = hipDrop > 0.008;
+    if (!cuedEnough && squatLike && rel >= c.cueDepth) { cuedEnough = true; show(SHORT.enough, "ok"); if (!speak("enough", 1)) beep(1000, 90); }
+    // حین حرکت فقط رنگ و متن؛ صدا یک بار در پایان تکرار
+    if (sTrunk > c.maxTrunk && rel > 15) show(SHORT.trunk, "warn");
+    else if (rel > c.maxDepth + 3) show(SHORT.deep, "warn");
+    else if (valgus > 0.06 && rel > 15) show(SHORT.valgus, "warn");
+    const backUp = rel < Math.max(12, maxRel * 0.45) || (maxHipDrop > 0.03 && hipDrop < 0.3 * maxHipDrop);
+    if (backUp) upFrames++; else upFrames = 0;
+    if (upFrames >= 4) {
+      phase = "up"; upFrames = 0;
+      const dur = now - repStart;
+      if (maxRel >= 15 && dur > 800) {
+        lastRepT = now;
+        // آیا واقعاً اسکات بود؟ لگن باید پایین بیاید، پاها جابه‌جا نشوند و (از جلو) هر دو زانو خم شوند
+        const why = [];
+        // افت مورد انتظار لگن برای این زاویه‌ی زانو (مدل ساده‌ی ران و ساق هم‌طول)
+        const r = maxRel * Math.PI / 180, expected = 1 - (Math.cos(0.45 * r) + Math.cos(0.55 * r)) / 2;
+        if (maxHipDrop < 0.01 && maxHipDrop < 0.25 * expected) why.push("لگن پایین نیامد");
+        if (maxAnkleMove > 0.2) why.push("پاها جابه‌جا شدند");
+        if (view === "front" && bothVisible && minBoth < 10) why.push("فقط یک زانو خم شد");
+        if (why.length) {
+          show(SHORT.notsquat, "bad");
+          if (now - lastNotSquatT > 20000) { speak("notsquat", 2); lastNotSquatT = now; }
+          log(`شمرده نشد: ${why.join("، ")} (عمق ${maxRel.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(1)}٪)`);
+          repLog.push([setNo, "-", "not_counted", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
+        } else evaluateRep(dur);
+      }
+    }
+  }
+}
+
+let fpsN = 0, fpsT = 0, fps = 0;
+const small = document.createElement("canvas"), sctx = small.getContext("2d");
+let lastVT = -1, inferMs = 0, inferN = 0;
+class OneEuro {
+  constructor(mc, b) { this.mc = mc; this.b = b; this.v = null; this.dv = 0; this.t = 0; }
+  f(x, t) {
+    if (this.v === null) { this.v = x; this.t = t; return x; }
+    const dt = Math.max((t - this.t) / 1000, 1e-3); this.t = t;
+    const a = c => 1 / (1 + 1 / (2 * Math.PI * c * dt));
+    this.dv += a(1) * ((x - this.v) / dt - this.dv);
+    this.v += a(this.mc + this.b * Math.abs(this.dv)) * (x - this.v); return this.v;
+  }
+}
+class LmSmooth {
+  constructor(mc, b) { this.mc = mc; this.b = b; this.f = []; }
+  apply(lms, t) {
+    return lms.map((p, i) => {
+      const F = this.f[i] || (this.f[i] = [0, 1, 2].map(() => new OneEuro(this.mc, this.b)));
+      return { x: F[0].f(p.x, t), y: F[1].f(p.y, t), z: F[2].f(p.z ?? 0, t), visibility: p.visibility };
+    });
+  }
+}
+const smooth2 = new LmSmooth(0.7, 4), smoothW = new LmSmooth(0.7, 2);
+async function downgrade() {
+  if (switching || noDowngrade) return; switching = true; log("مدل سبک‌تر بارگذاری می‌شود (گوشی کند است)");
+  try { const lm = await loadModel(true); try { landmarker.close(); } catch (e) {} landmarker = lm; } catch (e) { noDowngrade = true; }
+  inferN = 0; inferMs = 0; switching = false;
+}
+function loop() {
+  if (!running) return;
+  const now = performance.now();
+  fpsN++; if (now - fpsT > 1000) { fps = fpsN; fpsN = 0; fpsT = now; }
+  if (phase === "rest") {
+    const left = Math.ceil((restEnd - now) / 1000);
+    if (left <= 0) startNextSet();
+    else if (!playing) show(`استراحت: ${left} ثانیه — ست ${setNo + 1} از ${cfg().sets}`, "ok");
+  }
+  if (video.readyState >= 2) {
+    if (now - lastBrightT > 1000) {
+      lastBrightT = now; const wasDark = dark; dark = checkBrightness() < 55;
+      if (dark && phase !== "down" && (!wasDark || now - lastIssueT > 15000)) { show(SHORT.light, "warn"); speak("light", 0); lastIssueT = now; }
+    }
+    if (switching || video.currentTime === lastVT) { requestAnimationFrame(loop); return; }
+    lastVT = video.currentTime;
+    const sw = 360, sh = Math.round(360 * video.videoHeight / video.videoWidth);
+    if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
+    sctx.drawImage(video, 0, 0, sw, sh);
+    const t0 = performance.now();
+    const res = landmarker.detectForVideo(small, now);
+    const dtI = performance.now() - t0; inferMs = inferMs ? 0.9 * inferMs + 0.1 * dtI : dtI; inferN++;
+    if (modelName.startsWith("کامل") && inferN > 45 && inferMs > 60) downgrade();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (res.landmarks && res.landmarks.length && res.worldLandmarks && res.worldLandmarks.length) {
+      const l2 = smooth2.apply(res.landmarks[0], now), lw = smoothW.apply(res.worldLandmarks[0], now);
+      const du = new DrawingUtils(ctx);
+      du.drawConnectors(l2, PoseLandmarker.POSE_CONNECTIONS, { color: "#5DCAA5", lineWidth: 4 });
+      du.drawLandmarks(l2, { color: "#FAC775", radius: 4 });
+      processPose(l2, lw, now);
+    } else if (phase !== "down" && phase !== "rest" && phase !== "finished" && now - lastIssueT > 12000) {
+      show("جلوی دوربین بایست", "warn"); speak("start", 0); lastIssueT = now;
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+async function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  await audioCtx.resume(); pickVoice();
+  if (!Object.keys(clips).length) await loadAllClips();
+}
+
+function resetSet() {
+  reps = 0; good = 0; setDone = false; phase = running ? "calib" : "calib"; calibBuf = [];
+  maxRel = 0; maxTrunk = 0; setCount();
+}
+
+// ---------------- نمایش حرکت (دمو) ----------------
+let demoOn = true;
+async function exists(url) {
+  try { const r = await fetch(url, { method: "HEAD", cache: "no-store" }); return r.ok && !(r.headers.get("content-type") || "").includes("text/html"); }
+  catch (e) { return false; }
+}
+async function setupDemo() {
+  for (const f of ["demo.mp4", "demo.mov", "demo.webm"]) {
+    if (await exists("./" + f)) {
+      const v = $("demoVideo"); v.src = "./" + f; v.style.display = "block"; $("demoSvg").style.display = "none"; $("demoImg").style.display = "none";
+      v.play().catch(() => {}); return;
+    }
+  }
+  for (const f of ["demo.gif", "demo.jpg", "demo.jpeg", "demo.png", "demo.webp"]) {
+    if (await exists("./" + f)) {
+      const im = $("demoImg"); im.src = "./" + f; im.style.display = "block"; $("demoSvg").style.display = "none"; return;
+    }
+  }
+  animateStick();
+}
+function animateStick() {
+  const set = (id, a, b) => { const e = $(id); e.setAttribute("x1", a[0]); e.setAttribute("y1", a[1]); e.setAttribute("x2", b[0]); e.setAttribute("y2", b[1]); };
+  const t0 = performance.now(), rad = d => d * Math.PI / 180;
+  const frame = () => {
+    if (!demoOn) return;
+    const t = ((performance.now() - t0) / 5000) % 1;
+    const th = 40 * (1 - Math.cos(2 * Math.PI * t)) / 2;            // زاویه‌ی زانو ۰ تا ۴۰ درجه
+    const s = rad(th * 0.45), tt = rad(th * 0.55), k = rad(th * 0.55);
+    const ankle = [165, 322];
+    const knee = [ankle[0] + 70 * Math.sin(s), ankle[1] - 70 * Math.cos(s)];
+    const hip = [knee[0] - 74 * Math.sin(tt), knee[1] - 74 * Math.cos(tt)];
+    const sh = [hip[0] + 72 * Math.sin(k), hip[1] - 72 * Math.cos(k)];
+    const head = [sh[0] + 6 + 6 * Math.sin(k), sh[1] - 27];
+    const armA = rad(10 + th * 1.6);                                  // دست‌ها برای تعادل جلو می‌آیند
+    const elbow = [sh[0] + 4 + 38 * Math.sin(armA), sh[1] + 6 + 38 * Math.cos(armA)];
+    const wrist = [elbow[0] + 34 * Math.sin(armA + rad(10)), elbow[1] + 34 * Math.cos(armA + rad(10))];
+    set("dShoe", [ankle[0] - 10, 326], [ankle[0] + 32, 326]);
+    set("dShank", ankle, knee); set("dThigh", knee, hip);
+    set("dTrunk", [hip[0] + 2, hip[1] - 6], [sh[0], sh[1] + 10]);
+    set("dNeck", [sh[0] + 2, sh[1]], [head[0] - 2, head[1] + 10]);
+    $("dHead").setAttribute("cx", head[0]); $("dHead").setAttribute("cy", head[1]);
+    $("dHair").setAttribute("cx", head[0] - 4); $("dHair").setAttribute("cy", head[1] - 3);
+    set("dUArm", [sh[0] + 2, sh[1] + 6], elbow); set("dFArm", elbow, wrist);
+    // کمان زاویه‌ی زانو
+    const r = 22, a1 = Math.atan2(hip[1] - knee[1], hip[0] - knee[0]), a2 = Math.atan2(ankle[1] - knee[1], ankle[0] - knee[0]) + Math.PI;
+    const p1 = [knee[0] + r * Math.cos(a2), knee[1] + r * Math.sin(a2)], p2 = [knee[0] + r * Math.cos(a1), knee[1] + r * Math.sin(a1)];
+    $("dArc").setAttribute("d", th > 3 ? `M${p1[0]} ${p1[1]} A${r} ${r} 0 0 0 ${p2[0]} ${p2[1]}` : "");
+    const inZone = th >= 30;
+    $("dTxt").textContent = `زاویه‌ی زانو: ${Math.round(th)}°` + (inZone ? " ✓" : "");
+    $("dTxt").setAttribute("fill", inZone ? "#5DCAA5" : "#f1efe8");
+    requestAnimationFrame(frame);
+  };
+  frame();
+}
+setupDemo();
+
+$("introBtn").onclick = async () => {
+  await unlockAudio();
+  $("intro").style.display = "none"; demoOn = false; $("demoVideo").pause();
+  $("stage").classList.add("on");
+  $("startBtn").click();
+};
+$("demoBtn").onclick = () => {
+  $("intro").style.display = "block"; demoOn = true; setupDemo(); window.scrollTo(0, 0);
+};
+
+$("startBtn").onclick = async () => {
+  $("startBtn").disabled = true;
+  try {
+    await unlockAudio();
+    $("intro").style.display = "none"; demoOn = false; $("stage").classList.add("on");
+    if (!landmarker) landmarker = await loadModel();
+    await startCamera();
+    running = true; $("stopBtn").disabled = false; rec.length = 0; repLog.length = 0; sessionT0 = performance.now();
+    phase = "calib"; calibBuf = []; sFlex = null; sTrunk = null; flexBuf = []; trunkBuf = [];
+    setNo = 1; reps = 0; good = 0; setDone = false; totalReps = 0; totalGood = 0;
+    setCount();
+    show("از پهلو جلوی دوربین بایست"); speak("start", 3);
+    loop();
+  } catch (e) {
+    $("startBtn").disabled = false;
+    show(e.message === "model" ? "مدل تشخیص بدن بارگذاری نشد؛ فایل pose_landmarker_lite.task باید کنار index.html باشد" : "دسترسی به دوربین ممکن نشد", "bad");
+    log("خطا: " + e.message);
+  }
+};
+$("stopBtn").onclick = () => {
+  running = false; if (stream) stream.getTracks().forEach(t => t.stop()); stopSpeech();
+  $("startBtn").disabled = false; $("stopBtn").disabled = true; stage.classList.remove("big");
+  show(`پایان: ${reps} تکرار، ${good} درست`); log(`جمع‌بندی جلسه: ${reps} تکرار، ${good} درست`);
+};
+$("nextSetBtn").onclick = () => { if (running) startNextSet(); };
+$("bigBtn").onclick = () => { stage.classList.add("on", "big"); window.scrollTo(0, 0); };
+$("exitBig").onclick = () => stage.classList.remove("big");
+$("flipBtn").onclick = async () => {
+  facing = facing === "user" ? "environment" : "user"; camId = "";
+  if (running) { try { await startCamera(); phase = "calib"; calibBuf = []; } catch (e) { log("تغییر دوربین ممکن نشد"); } }
+};
+$("camSel").onchange = async () => {
+  camId = $("camSel").value;
+  if (running) { try { await startCamera(); phase = "calib"; calibBuf = []; } catch (e) { log("این دوربین باز نشد"); camId = ""; } }
+};
+$("reportBtn").onclick = () => { if (!rec.length && !repLog.length) { show("هنوز داده‌ای ثبت نشده", "warn"); return; } saveReport(); };
+$("voiceBtn").onclick = () => {
+  voiceOn = !voiceOn; $("voiceBtn").textContent = "صدا: " + (voiceOn ? "روشن" : "خاموش");
+  if (!voiceOn) stopSpeech();
+};
+$("testBtn").onclick = async () => {
+  await unlockAudio(); voiceOn = true; $("voiceBtn").textContent = "صدا: روشن";
+  speak(["n1", "n2", "n3", "afarin"], 3);
+  log(`تست صدا — ${audioCtx.state}`);
+};
+$("setTarget").onchange = setCount;
+</script>
+</body>
+</html>
