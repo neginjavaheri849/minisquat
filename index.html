@@ -190,6 +190,7 @@ const clips = {};
 let queue = [], playing = false, curSrc = null, lastSpeakT = 0, lastKey = "", lastKeyT = 0;
 
 // وضعیت حرکت: calib → up ⇄ down
+let repHipY = null, repAnk = null;
 let lastNotSquatT = 0, lastLowT = 0, view = "side", standHipY = 0, legLen = 1, ankleStart = null, maxHipDrop = 0, maxValgus = 0, minBoth = 0, maxAnkleMove = 0, cuedValgus = false, calibGeo = [];
 let phase = "calib", calibBuf = [], base = 0, baseL = 0, baseR = 0, relBuf = [], sRel = null, downSince = 0, lockedSide = null, weakSince = 0, upFrames = 0, lastRepT = 0, cuedDeep = false;
 let maxRel = 0, maxTrunk = 0, repStart = 0, cuedEnough = false, cuedTrunk = false;
@@ -486,8 +487,10 @@ function processPose(lm2, lmW, now) {
     $("angleBadge").textContent = "در حال تنظیم…";
     return;
   }
-  const hipDrop = (hipM.y - standHipY) / legLen;                 // پایین آمدن لگن نسبت به طول پا
-  const ankleMove = ankleStart ? dist(ankM, ankleStart) / legLen : 0;
+  const hipRef = phase === "down" && repHipY !== null ? repHipY : standHipY;
+  const hipDrop = (hipM.y - hipRef) / legLen;                 // پایین آمدن لگن نسبت به طول پا
+  const ankRef = phase === "down" && repAnk ? repAnk : ankleStart;
+  const ankleMove = ankRef ? dist(ankM, ankRef) / legLen : 0;
   // والگوس (فقط نمای جلو): انحراف داخلی زانو از خط لگن تا مچ
   let valgus = 0;
   if (view === "front" && bothVisible) {
@@ -504,21 +507,21 @@ function processPose(lm2, lmW, now) {
   if (setDone || phase === "rest" || phase === "finished") return;
 
   if (phase === "up" && rel < 5) lastLowT = now;
-  if (phase === "up" && rel < 10) { baseL = 0.97 * baseL + 0.03 * flexL; baseR = 0.97 * baseR + 0.03 * flexR; standHipY = 0.97 * standHipY + 0.03 * hipM.y; }
+  if (phase === "up" && rel < 10) { baseL = 0.97 * baseL + 0.03 * flexL; baseR = 0.97 * baseR + 0.03 * flexR; standHipY = 0.9 * standHipY + 0.1 * hipM.y; legLen = 0.95 * legLen + 0.05 * legNow; if (ankleStart) ankleStart = { x: 0.9 * ankleStart.x + 0.1 * ankM.x, y: 0.9 * ankleStart.y + 0.1 * ankM.y }; }
   if (phase === "up" && rel > 15 && now - lastRepT > 700) {
     phase = "down"; maxRel = rel; maxTrunk = sTrunk; repStart = now - lastLowT < 3000 ? lastLowT : now; upFrames = 0;
     cuedEnough = false; cuedTrunk = false; cuedDeep = false; cuedValgus = false;
-    maxHipDrop = hipDrop; maxValgus = valgus; maxAnkleMove = ankleMove;
+    repHipY = standHipY; repAnk = ankleStart ? { x: ankleStart.x, y: ankleStart.y } : null; maxHipDrop = Math.max(0, hipDrop); maxValgus = valgus; maxAnkleMove = 0;
     minBoth = view === "front" ? Math.min(flexL - baseL, flexR - baseR) : rel; downSince = now;
   } else if (phase === "down") {
-    maxRel = Math.max(maxRel, rel); maxTrunk = Math.max(maxTrunk, sTrunk);
-    maxHipDrop = Math.max(maxHipDrop, hipDrop); maxValgus = Math.max(maxValgus, valgus); maxAnkleMove = Math.max(maxAnkleMove, ankleMove);
+    maxRel = Math.max(maxRel, rel); if (sTrunk < 100) maxTrunk = Math.max(maxTrunk, sTrunk);
+    if (Math.abs(hipDrop) < 0.8) maxHipDrop = Math.max(maxHipDrop, hipDrop); maxValgus = Math.max(maxValgus, valgus); maxAnkleMove = Math.max(maxAnkleMove, ankleMove);
     if (view === "front") minBoth = Math.max(minBoth, Math.min(flexL - baseL, flexR - baseR));
     if (now - downSince > 10000) { phase = "up"; upFrames = 0; baseL = flexL; baseR = flexR; relBuf = []; sRel = null; log("حرکت تموم نشد؛ حالت ایستاده دوباره تنظیم شد"); return; }
     const squatLike = hipDrop > 0.008;
     if (!cuedEnough && squatLike && rel >= c.cueDepth) { cuedEnough = true; show(SHORT.enough, "ok"); if (!speak("enough", 1)) beep(1000, 90); }
     // حین حرکت فقط رنگ و متن؛ صدا یک بار در پایان تکرار
-    if (sTrunk > c.maxTrunk && rel > 15) show(SHORT.trunk, "warn");
+    if (sTrunk > c.maxTrunk && sTrunk < 100 && rel > 15) show(SHORT.trunk, "warn");
     else if (rel > c.maxDepth + 3) show(SHORT.deep, "warn");
     else if (valgus > 0.06 && rel > 15) show(SHORT.valgus, "warn");
     const backUp = rel < Math.max(12, maxRel * 0.45) || (maxHipDrop > 0.03 && hipDrop < 0.3 * maxHipDrop);
@@ -533,11 +536,11 @@ function processPose(lm2, lmW, now) {
         // افت مورد انتظار لگن برای این زاویه‌ی زانو (مدل ساده‌ی ران و ساق هم‌طول)
         const r = maxRel * Math.PI / 180, expected = 1 - (Math.cos(0.45 * r) + Math.cos(0.55 * r)) / 2;
         if (maxHipDrop < 0.01 && maxHipDrop < 0.25 * expected) why.push("لگن پایین نیامد");
-        if (maxAnkleMove > 0.2) why.push("پاها جابه‌جا شدند");
+        if (maxAnkleMove > 0.35) why.push("پاها جابه‌جا شدند");
         if (view === "front" && bothVisible && minBoth < 10) why.push("فقط یک زانو خم شد");
         if (why.length) {
-          show(SHORT.notsquat, "bad");
-          if (now - lastNotSquatT > 20000) { speak("notsquat", 2); lastNotSquatT = now; }
+          show("شمرده نشد: " + why[0], "bad");
+          if (now - lastNotSquatT > 6000) { speak("notsquat", 2); lastNotSquatT = now; }
           log(`شمرده نشد: ${why.join("، ")} (عمق ${maxRel.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(1)}٪)`);
           repLog.push([setNo, "-", "not_counted", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
         } else evaluateRep(dur);
