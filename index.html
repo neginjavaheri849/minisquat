@@ -384,7 +384,7 @@ async function fillCams() {
   } catch (e) {}
 }
 function saveReport() {
-  const lines = ["# tekrar-ha", "set,rep,result,depth_deg,trunk_deg,duration_s,hip_drop_pct"];
+  const lines = ["# tekrar-ha", "set,rep,result,depth_deg,trunk_deg,duration_s,hip_drop_pct,foot_lift_pct,ankle_move_pct"];
   repLog.forEach(r => lines.push(r.join(",")));
   lines.push("", "# calib", "time_s,view,leg_len_px,baseL,baseR");
   calibLog.forEach(r => lines.push(r.join(",")));
@@ -414,7 +414,7 @@ function evaluateRep(dur) {
   const key = faults[0] || "good", kind = faults.length ? "warn" : "ok";
   if (key === "good") { good++; totalGood++; }
   setCount();
-  repLog.push([setNo, reps, faults.join("+") || "good", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
+  repLog.push([setNo, reps, faults.join("+") || "good", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1), (maxFootLift * 100).toFixed(1), (maxAnkleMove * 100).toFixed(1)]);
   log(`ست ${setNo}، تکرار ${reps}: عمق ${maxRel.toFixed(0)}°، تنه ${maxTrunk.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(0)}٪، ${(dur / 1000).toFixed(1)} ثانیه — ${key === "good" ? "درست" : PHRASES[key]}`);
   const num = "n" + Math.min(reps, 10);
   const praise = good % 3 === 0 ? (good % 6 === 0 ? "good" : "afarin") : null;
@@ -509,14 +509,15 @@ function processPose(lm2, lmW, now) {
   }
   if (phase === "calib") {
     if (calibBuf.length === 0) { flexBuf = []; trunkBuf = []; calibGeo = []; relBuf = []; sRel = null; }
-    calibBuf.push(sFlex); calibGeo.push({ hipY: hipM.y, hipX: hipM.x, leg: legNow, ank: ankM, ratio: shoulderW / torso, fL: flexL, fR: flexR });
+    calibBuf.push(sFlex); calibGeo.push({ lift: V(27) > 0.5 && V(28) > 0.5 ? Math.abs(P(27).y - P(28).y) / legNow : 0, hipY: hipM.y, hipX: hipM.x, leg: legNow, ank: ankM, ratio: shoulderW / torso, fL: flexL, fR: flexR });
     show("صاف و بی‌حرکت بایست…");
     if (calibBuf.length >= 25) {
       const last = calibBuf.slice(-15);
       const g = calibGeo.slice(-15), hx = g.map(x => x.hipX), lg = median(g.map(x => x.leg)), rs = g.map(x => x.ratio);
       const stillBody = (Math.max(...hx) - Math.min(...hx)) / lg < 0.08;
       const sameView = rs.every(r => r > 0.45) || rs.every(r => r <= 0.45);
-      if (Math.max(...last) - Math.min(...last) < 6 && stillBody && sameView) {
+      const feetDown = g.every(x => x.lift < 0.08);   // تنظیم فقط وقتی هر دو پا روی زمین است
+      if (Math.max(...last) - Math.min(...last) < 6 && stillBody && sameView && feetDown) {
         base = median(last); baseL = median(g.map(x => x.fL)); baseR = median(g.map(x => x.fR)); standHipY = median(g.map(x => x.hipY)); legLen = median(g.map(x => x.leg));
         ankleStart = g[g.length - 1].ank;
         view = median(g.map(x => x.ratio)) > 0.45 ? "front" : "side";
@@ -594,7 +595,7 @@ function processPose(lm2, lmW, now) {
           show("شمرده نشد: " + why[0], "bad");
           if (now - lastNotSquatT > 6000) { speak("notsquat", 2); lastNotSquatT = now; }
           log(`شمرده نشد: ${why.join("، ")} (عمق ${maxRel.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(1)}٪)`);
-          repLog.push([setNo, "-", "not_counted:" + why.join("|"), maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
+          repLog.push([setNo, "-", "not_counted:" + why.join("|"), maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1), (maxFootLift * 100).toFixed(1), (maxAnkleMove * 100).toFixed(1)]);
           rejStreak++;
           if (rejStreak >= 2) { rejStreak = 0; recalib("دو حرکت پشت سر هم شمرده نشد"); }
         } else { rejStreak = 0; evaluateRep(dur); }
