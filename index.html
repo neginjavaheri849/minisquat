@@ -73,6 +73,15 @@
       <li>تنه صاف، زانو جلوتر از نوک پا نره</li>
       <li>آروم: دو ثانیه پایین، دو ثانیه بالا</li>
     </ul>
+    <h2 style="margin-top:14px">قبل از شروع</h2>
+    <ul>
+      <li>گوشی رو ثابت (روی صندلی یا قفسه) هم‌ارتفاع زانو بذار</li>
+      <li>از پهلو به دوربین بایست، حدود ۲ تا ۳ متر دورتر؛ از سر تا پنجه‌ی پا باید توی تصویر باشه</li>
+      <li>نور اتاق زیاد باشه و از روبه‌رو یا بالا بتابه، نه پشت سرت (پنجره پشتت نباشه)</li>
+      <li>شلوار جذب یا ورزشی بپوش و کفش یا جوراب تیره نپوش؛ پس‌زمینه ساده و خلوت باشه</li>
+      <li>صدای مدیای گوشی رو زیاد کن</li>
+      <li>بعد از زدن دکمه ۶ ثانیه وقت داری بری سر جات؛ یک لحظه صاف و بی‌حرکت بایست تا تنظیم بشه</li>
+    </ul>
     <div class="row"><button id="introBtn">دیدم، بریم تمرین</button></div>
   </div>
 
@@ -190,7 +199,7 @@ const clips = {};
 let queue = [], playing = false, curSrc = null, lastSpeakT = 0, lastKey = "", lastKeyT = 0;
 
 // وضعیت حرکت: calib → up ⇄ down
-let repHipY = null, repAnk = null;
+let repHipY = null, repAnk = null, rejStreak = 0, calibNotBefore = 0, viewBuf = [], calibLog = [], clipsPromise = null;
 let lastNotSquatT = 0, lastLowT = 0, view = "side", standHipY = 0, legLen = 1, ankleStart = null, maxHipDrop = 0, maxValgus = 0, minBoth = 0, maxAnkleMove = 0, cuedValgus = false, calibGeo = [];
 let phase = "calib", calibBuf = [], base = 0, baseL = 0, baseR = 0, relBuf = [], sRel = null, downSince = 0, lockedSide = null, weakSince = 0, upFrames = 0, lastRepT = 0, cuedDeep = false;
 let maxRel = 0, maxTrunk = 0, repStart = 0, cuedEnough = false, cuedTrunk = false;
@@ -235,7 +244,7 @@ async function decode(buf) {
   return out;
 }
 async function loadClip(key) {
-  for (const dir of ["./audio/", "./audio/audio/", "./"]) for (const ext of ["m4a", "mp3", "wav", "aac"]) {
+  for (const dir of ["./", "./audio/audio/", "./audio/"]) for (const ext of ["mp3", "m4a"]) {
     try {
       const r = await fetch(`${dir}${key}.${ext}`, { cache: "no-store" });
       if (!r.ok || (r.headers.get("content-type") || "").includes("text/html")) continue;
@@ -248,10 +257,21 @@ async function loadClip(key) {
 async function loadAllClips() {
   const keys = [...Object.keys(PHRASES), ...FA_NUM.map((_, i) => "n" + (i + 1))];
   audioReport = { own: [], builtIn: [], fail: [] };
-  await Promise.all(keys.map(loadClip));
+  try {
+    const r = await fetch("./voices.bin", { cache: "no-cache" });
+    if (r.ok && !(r.headers.get("content-type") || "").includes("text/html")) {
+      const buf = await r.arrayBuffer(), hl = new DataView(buf).getUint32(0, true);
+      const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), off0 = 4 + hl;
+      await Promise.all(Object.keys(j).map(async k => { try { clips[k] = await decode(buf.slice(off0 + j[k][0], off0 + j[k][0] + j[k][1])); audioReport.own.push(k); } catch (e) {} }));
+    }
+  } catch (e) {}
+  await Promise.all(keys.filter(k => !clips[k]).map(loadClip));
   $("audioStatus").innerHTML = `صدای فایل‌های پوشه‌ی audio: ${audioReport.own.length}<br>صدای موقت داخلی: ${audioReport.builtIn.length}` +
     (audioReport.fail.length ? `<br>خطا: ${audioReport.fail.join("، ")}` : "");
 }
+function ensureCtx() { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); return audioCtx; }
+function startClipLoad() { if (!clipsPromise) { ensureCtx(); clipsPromise = loadAllClips().catch(() => {}); } return clipsPromise; }
+try { startClipLoad(); } catch (e) {}
 function pickVoice() {
   if (!("speechSynthesis" in window)) return;
   faVoice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("fa")) || null;
@@ -277,7 +297,7 @@ function playNext() {
   } else if (faVoice) {
     const u = new SpeechSynthesisUtterance(key.startsWith("n") ? FA_NUM[+key.slice(1) - 1] : PHRASES[key]);
     u.lang = faVoice.lang; u.voice = faVoice; u.onend = done; u.onerror = done; speechSynthesis.speak(u);
-  } else done();
+  } else { if (audioCtx) beep(key.startsWith("n") ? 900 : 600, 150); setTimeout(done, 250); }
 }
 function speak(keys, pri = 0) {
   if (!voiceOn) return false;
@@ -363,6 +383,8 @@ async function fillCams() {
 function saveReport() {
   const lines = ["# tekrar-ha", "set,rep,result,depth_deg,trunk_deg,duration_s,hip_drop_pct"];
   repLog.forEach(r => lines.push(r.join(",")));
+  lines.push("", "# calib", "time_s,view,leg_len_px,baseL,baseR");
+  calibLog.forEach(r => lines.push(r.join(",")));
   lines.push("", "# frame-ha", "time_s,knee_rel_deg,trunk_deg,phase,view,reps");
   rec.forEach(r => lines.push(r.join(",")));
   const name = `minisquat_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
@@ -410,6 +432,13 @@ function startNextSet() {
   show(`ست ${setNo} — صاف بایست`); speak("nextset", 3); log(`شروع ست ${setNo}`);
 }
 
+function recalib(reason) {
+  phase = "calib"; calibBuf = []; calibGeo = []; viewBuf = []; upFrames = 0; lockedSide = null;
+  calibNotBefore = performance.now() + 1500;
+  show("صاف و بی‌حرکت بایست تا دوباره تنظیم کنم", "warn");
+  log(`تنظیم دوباره: ${reason}`);
+}
+
 function processPose(lm2, lmW, now) {
   const W = canvas.width, H = canvas.height, c = cfg();
   const L = [23, 25, 27, 11], R = [24, 26, 28, 12];
@@ -426,11 +455,12 @@ function processPose(lm2, lmW, now) {
   if (lockedSide && view === "side" && vis(lockedSide) < 1.2) { if (!weakSince) weakSince = now; else if (now - weakSince > 1500 && best !== lockedSide) { lockedSide = best; log("پای اندازه‌گیری عوض شد"); } }
   else weakSince = 0;
   const side = lockedSide || best;
-  const need = view === "front" ? core : side.slice(0, 3);
+  const need = view === "front" && phase !== "calib" ? core : side.slice(0, 3);
   const okVis = need.every(i => V(i) > (phase === "down" ? 0.15 : 0.3));
   const inFrame = need.every(i => lm2[i].x > -0.02 && lm2[i].x < 1.02 && lm2[i].y > -0.02 && lm2[i].y < 1.02);
   if (!(okVis && inFrame)) {
     lostFrames++;
+    if (lostFrames === 90 && phase === "up") recalib("مدتی دیده نشدی");
     if (sessionT0 && rec.length < 60000) rec.push([((now - sessionT0) / 1000).toFixed(2), "", "", "lost", view, reps]);
     if (lostFrames > 8) {
       $("angleBadge").textContent = "زانو: –";
@@ -468,18 +498,25 @@ function processPose(lm2, lmW, now) {
   const rel = Math.max(0, sRel ?? 0);
 
   // ---- تنظیم حالت ایستاده ----
+  if (phase === "calib" && now < calibNotBefore) {
+    show(`برو سر جات و از پهلو بایست… ${Math.ceil((calibNotBefore - now) / 1000)}`);
+    $("angleBadge").textContent = "آماده شو…"; return;
+  }
   if (phase === "calib") {
     if (calibBuf.length === 0) { flexBuf = []; trunkBuf = []; calibGeo = []; relBuf = []; sRel = null; }
-    calibBuf.push(sFlex); calibGeo.push({ hipY: hipM.y, leg: legNow, ank: ankM, ratio: shoulderW / torso, fL: flexL, fR: flexR });
+    calibBuf.push(sFlex); calibGeo.push({ hipY: hipM.y, hipX: hipM.x, leg: legNow, ank: ankM, ratio: shoulderW / torso, fL: flexL, fR: flexR });
     show("صاف و بی‌حرکت بایست…");
     if (calibBuf.length >= 25) {
       const last = calibBuf.slice(-15);
-      if (Math.max(...last) - Math.min(...last) < 6) {
-        const g = calibGeo.slice(-15);
+      const g = calibGeo.slice(-15), hx = g.map(x => x.hipX), lg = median(g.map(x => x.leg)), rs = g.map(x => x.ratio);
+      const stillBody = (Math.max(...hx) - Math.min(...hx)) / lg < 0.08;
+      const sameView = rs.every(r => r > 0.45) || rs.every(r => r <= 0.45);
+      if (Math.max(...last) - Math.min(...last) < 6 && stillBody && sameView) {
         base = median(last); baseL = median(g.map(x => x.fL)); baseR = median(g.map(x => x.fR)); standHipY = median(g.map(x => x.hipY)); legLen = median(g.map(x => x.leg));
         ankleStart = g[g.length - 1].ank;
         view = median(g.map(x => x.ratio)) > 0.45 ? "front" : "side";
         phase = "up"; lockedSide = view === "side" ? side : null; upFrames = 0;
+        viewBuf = []; calibLog.push([((now - sessionT0) / 1000).toFixed(2), view, legLen.toFixed(1), baseL.toFixed(1), baseR.toFixed(1)]);
         log(`حالت ایستاده ثبت شد — نما: ${view === "front" ? "از جلو" : "از پهلو"}، زاویه‌ی پایه ${base.toFixed(0)}°`);
         show("آماده‌ای — آروم پایین برو"); speak("ready", 3);
       } else { calibBuf = calibBuf.slice(-10); calibGeo = calibGeo.slice(-10); }
@@ -506,7 +543,14 @@ function processPose(lm2, lmW, now) {
   if (rec.length < 60000) rec.push([((now - sessionT0) / 1000).toFixed(2), rel.toFixed(1), sTrunk.toFixed(1), phase, view, reps]);
   if (setDone || phase === "rest" || phase === "finished") return;
 
-  if (phase === "up" && rel < 5) lastLowT = now;
+  if (phase === "up" && rel < 5) {
+    lastLowT = now;
+    viewBuf.push(shoulderW / torso); if (viewBuf.length > 30) viewBuf.shift();
+    if (viewBuf.length >= 30) {
+      const vr = median(viewBuf);
+      if ((view === "front" && vr < 0.33) || (view === "side" && vr > 0.6)) { recalib("جهت ایستادن عوض شد"); return; }
+    }
+  }
   if (phase === "up" && rel < 10) { baseL = 0.97 * baseL + 0.03 * flexL; baseR = 0.97 * baseR + 0.03 * flexR; standHipY = 0.9 * standHipY + 0.1 * hipM.y; legLen = 0.95 * legLen + 0.05 * legNow; if (ankleStart) ankleStart = { x: 0.9 * ankleStart.x + 0.1 * ankM.x, y: 0.9 * ankleStart.y + 0.1 * ankM.y }; }
   if (phase === "up" && rel > 15 && now - lastRepT > 700) {
     phase = "down"; maxRel = rel; maxTrunk = sTrunk; repStart = now - lastLowT < 3000 ? lastLowT : now; upFrames = 0;
@@ -542,8 +586,10 @@ function processPose(lm2, lmW, now) {
           show("شمرده نشد: " + why[0], "bad");
           if (now - lastNotSquatT > 6000) { speak("notsquat", 2); lastNotSquatT = now; }
           log(`شمرده نشد: ${why.join("، ")} (عمق ${maxRel.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(1)}٪)`);
-          repLog.push([setNo, "-", "not_counted", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
-        } else evaluateRep(dur);
+          repLog.push([setNo, "-", "not_counted:" + why.join("|"), maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
+          rejStreak++;
+          if (rejStreak >= 2) { rejStreak = 0; recalib("دو حرکت پشت سر هم شمرده نشد"); }
+        } else { rejStreak = 0; evaluateRep(dur); }
       }
     }
   }
@@ -616,9 +662,9 @@ function loop() {
 
 async function unlockAudio() {
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
-  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-  await audioCtx.resume(); pickVoice();
-  if (!Object.keys(clips).length) await loadAllClips();
+  ensureCtx();
+  try { await audioCtx.resume(); } catch (e) {}
+  pickVoice(); startClipLoad();
 }
 
 function resetSet() {
@@ -700,7 +746,8 @@ $("startBtn").onclick = async () => {
     if (!landmarker) landmarker = await loadModel();
     await startCamera();
     running = true; $("stopBtn").disabled = false; rec.length = 0; repLog.length = 0; sessionT0 = performance.now();
-    phase = "calib"; calibBuf = []; sFlex = null; sTrunk = null; flexBuf = []; trunkBuf = [];
+    phase = "calib"; calibBuf = []; calibGeo = []; sFlex = null; sTrunk = null; flexBuf = []; trunkBuf = [];
+    calibNotBefore = performance.now() + 6000; rejStreak = 0; viewBuf = []; calibLog.length = 0;
     setNo = 1; reps = 0; good = 0; setDone = false; totalReps = 0; totalGood = 0;
     setCount();
     show("از پهلو جلوی دوربین بایست"); speak("start", 3);
@@ -734,8 +781,14 @@ $("voiceBtn").onclick = () => {
 };
 $("testBtn").onclick = async () => {
   await unlockAudio(); voiceOn = true; $("voiceBtn").textContent = "صدا: روشن";
-  speak(["n1", "n2", "n3", "afarin"], 3);
-  log(`تست صدا — ${audioCtx.state}`);
+  beep(880, 200);
+  show("در حال آماده کردن صداها…");
+  await Promise.race([startClipLoad(), new Promise(r => setTimeout(r, 15000))]);
+  const n = Object.keys(clips).length;
+  setTimeout(() => speak(["n1", "n2", "n3", "afarin"], 3), 300);
+  const msg = n ? `صداها آماده‌ست (${n} فایل). اگه هیچی نشنیدی، صدای مدیای گوشی رو زیاد کن و حالت سکوت رو خاموش کن.` : "فایل‌های صدا بارگذاری نشد؛ اینترنت رو چک کن و صفحه رو دوباره باز کن.";
+  show(msg, n ? "ok" : "bad");
+  log(`تست صدا — ${audioCtx.state} — ${n} فایل صدا`);
 };
 $("setTarget").onchange = setCount;
 </script>
