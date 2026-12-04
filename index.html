@@ -199,7 +199,7 @@ const clips = {};
 let queue = [], playing = false, curSrc = null, lastSpeakT = 0, lastKey = "", lastKeyT = 0;
 
 // وضعیت حرکت: calib → up ⇄ down
-let repHipY = null, repAnk = null, rejStreak = 0, calibNotBefore = 0, viewBuf = [], calibLog = [], clipsPromise = null;
+let clipsReady = false, maxFootLift = 0, repHipY = null, repAnk = null, rejStreak = 0, calibNotBefore = 0, viewBuf = [], calibLog = [], clipsPromise = null;
 let lastNotSquatT = 0, lastLowT = 0, view = "side", standHipY = 0, legLen = 1, ankleStart = null, maxHipDrop = 0, maxValgus = 0, minBoth = 0, maxAnkleMove = 0, cuedValgus = false, calibGeo = [];
 let phase = "calib", calibBuf = [], base = 0, baseL = 0, baseR = 0, relBuf = [], sRel = null, downSince = 0, lockedSide = null, weakSince = 0, upFrames = 0, lastRepT = 0, cuedDeep = false;
 let maxRel = 0, maxTrunk = 0, repStart = 0, cuedEnough = false, cuedTrunk = false;
@@ -266,6 +266,7 @@ async function loadAllClips() {
     }
   } catch (e) {}
   await Promise.all(keys.filter(k => !clips[k]).map(loadClip));
+  clipsReady = true;
   $("audioStatus").innerHTML = `صدای فایل‌های پوشه‌ی audio: ${audioReport.own.length}<br>صدای موقت داخلی: ${audioReport.builtIn.length}` +
     (audioReport.fail.length ? `<br>خطا: ${audioReport.fail.join("، ")}` : "");
 }
@@ -290,10 +291,12 @@ function stopSpeech() {
 function playNext() {
   if (playing || !queue.length) return;
   const { key, pri } = queue.shift(); playing = true; curPri = pri; lastSpeakT = performance.now();
-  const done = () => { curSrc = null; playing = false; curPri = -1; lastSpeakT = performance.now(); setTimeout(playNext, 150); };
+  let fin = false;
+  const done = () => { if (fin) return; fin = true; curSrc = null; playing = false; curPri = -1; lastSpeakT = performance.now(); setTimeout(playNext, 150); };
   if (clips[key]) {
     const src = audioCtx.createBufferSource(); src.buffer = clips[key];
     src.connect(audioCtx.destination); src.onended = done; curSrc = src; src.start();
+    setTimeout(done, clips[key].duration * 1000 + 1200);   // اگر صدا گیر کرد، صف قفل نماند
   } else if (faVoice) {
     const u = new SpeechSynthesisUtterance(key.startsWith("n") ? FA_NUM[+key.slice(1) - 1] : PHRASES[key]);
     u.lang = faVoice.lang; u.voice = faVoice; u.onend = done; u.onerror = done; speechSynthesis.speak(u);
@@ -401,15 +404,17 @@ function setCount() {
 
 function evaluateRep(dur) {
   const c = cfg(); reps++; totalReps++;
-  let key = "good", kind = "ok";
-  if (maxRel < c.minDepth) { key = "shallow"; kind = "warn"; }
-  else if (maxRel > c.maxDepth) { key = "deep"; kind = "warn"; }
-  else if (maxTrunk > c.maxTrunk) { key = "trunk"; kind = "warn"; }
-  else if (maxValgus > 0.06) { key = "valgus"; kind = "warn"; }
-  else if (dur < c.minDur) { key = "fast"; kind = "warn"; }
+  // ترتیب اهمیت: تنه، زانوی داخل، عمق زیاد، عمق کم، سرعت — همه‌ی خطاها در گزارش ثبت می‌شوند
+  const faults = [];
+  if (maxTrunk > c.maxTrunk) faults.push("trunk");
+  if (maxValgus > 0.06) faults.push("valgus");
+  if (maxRel > c.maxDepth) faults.push("deep");
+  if (maxRel < c.minDepth) faults.push("shallow");
+  if (dur < c.minDur) faults.push("fast");
+  const key = faults[0] || "good", kind = faults.length ? "warn" : "ok";
   if (key === "good") { good++; totalGood++; }
   setCount();
-  repLog.push([setNo, reps, key, maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
+  repLog.push([setNo, reps, faults.join("+") || "good", maxRel.toFixed(1), maxTrunk.toFixed(1), (dur / 1000).toFixed(2), (maxHipDrop * 100).toFixed(1)]);
   log(`ست ${setNo}، تکرار ${reps}: عمق ${maxRel.toFixed(0)}°، تنه ${maxTrunk.toFixed(0)}°، افت لگن ${(maxHipDrop * 100).toFixed(0)}٪، ${(dur / 1000).toFixed(1)} ثانیه — ${key === "good" ? "درست" : PHRASES[key]}`);
   const num = "n" + Math.min(reps, 10);
   const praise = good % 3 === 0 ? (good % 6 === 0 ? "good" : "afarin") : null;
@@ -518,7 +523,8 @@ function processPose(lm2, lmW, now) {
         phase = "up"; lockedSide = view === "side" ? side : null; upFrames = 0;
         viewBuf = []; calibLog.push([((now - sessionT0) / 1000).toFixed(2), view, legLen.toFixed(1), baseL.toFixed(1), baseR.toFixed(1)]);
         log(`حالت ایستاده ثبت شد — نما: ${view === "front" ? "از جلو" : "از پهلو"}، زاویه‌ی پایه ${base.toFixed(0)}°`);
-        show("آماده‌ای — آروم پایین برو"); speak("ready", 3);
+        if (view === "front") { show("برای اندازه‌گیری دقیق‌تر، از پهلو بایست", "warn"); speak("start", 3); }
+        else { show("آماده‌ای — آروم پایین برو"); speak("ready", 3); }
       } else { calibBuf = calibBuf.slice(-10); calibGeo = calibGeo.slice(-10); }
     }
     $("angleBadge").textContent = "در حال تنظیم…";
@@ -528,6 +534,7 @@ function processPose(lm2, lmW, now) {
   const hipDrop = (hipM.y - hipRef) / legLen;                 // پایین آمدن لگن نسبت به طول پا
   const ankRef = phase === "down" && repAnk ? repAnk : ankleStart;
   const ankleMove = ankRef ? dist(ankM, ankRef) / legLen : 0;
+  const footLift = V(27) > 0.5 && V(28) > 0.5 ? Math.abs(P(27).y - P(28).y) / legLen : 0;
   // والگوس (فقط نمای جلو): انحراف داخلی زانو از خط لگن تا مچ
   let valgus = 0;
   if (view === "front" && bothVisible) {
@@ -555,11 +562,11 @@ function processPose(lm2, lmW, now) {
   if (phase === "up" && rel > 15 && now - lastRepT > 700) {
     phase = "down"; maxRel = rel; maxTrunk = sTrunk; repStart = now - lastLowT < 3000 ? lastLowT : now; upFrames = 0;
     cuedEnough = false; cuedTrunk = false; cuedDeep = false; cuedValgus = false;
-    repHipY = standHipY; repAnk = ankleStart ? { x: ankleStart.x, y: ankleStart.y } : null; maxHipDrop = Math.max(0, hipDrop); maxValgus = valgus; maxAnkleMove = 0;
+    repHipY = standHipY; repAnk = ankleStart ? { x: ankleStart.x, y: ankleStart.y } : null; maxHipDrop = Math.max(0, hipDrop); maxValgus = valgus; maxAnkleMove = 0; maxFootLift = 0;
     minBoth = view === "front" ? Math.min(flexL - baseL, flexR - baseR) : rel; downSince = now;
   } else if (phase === "down") {
     maxRel = Math.max(maxRel, rel); if (sTrunk < 100) maxTrunk = Math.max(maxTrunk, sTrunk);
-    if (Math.abs(hipDrop) < 0.8) maxHipDrop = Math.max(maxHipDrop, hipDrop); maxValgus = Math.max(maxValgus, valgus); maxAnkleMove = Math.max(maxAnkleMove, ankleMove);
+    if (Math.abs(hipDrop) < 0.8) maxHipDrop = Math.max(maxHipDrop, hipDrop); maxValgus = Math.max(maxValgus, valgus); maxAnkleMove = Math.max(maxAnkleMove, ankleMove); maxFootLift = Math.max(maxFootLift, footLift);
     if (view === "front") minBoth = Math.max(minBoth, Math.min(flexL - baseL, flexR - baseR));
     if (now - downSince > 10000) { phase = "up"; upFrames = 0; baseL = flexL; baseR = flexR; relBuf = []; sRel = null; log("حرکت تموم نشد؛ حالت ایستاده دوباره تنظیم شد"); return; }
     const squatLike = hipDrop > 0.008;
@@ -573,7 +580,7 @@ function processPose(lm2, lmW, now) {
     if (upFrames >= 4) {
       phase = "up"; upFrames = 0;
       const dur = now - repStart;
-      if (maxRel >= 15 && dur > 800) {
+      if (maxRel >= 15 && dur > 400) {
         lastRepT = now;
         // آیا واقعاً اسکات بود؟ لگن باید پایین بیاید، پاها جابه‌جا نشوند و (از جلو) هر دو زانو خم شوند
         const why = [];
@@ -581,6 +588,7 @@ function processPose(lm2, lmW, now) {
         const r = maxRel * Math.PI / 180, expected = 1 - (Math.cos(0.45 * r) + Math.cos(0.55 * r)) / 2;
         if (maxHipDrop < 0.01 && maxHipDrop < 0.25 * expected) why.push("لگن پایین نیامد");
         if (maxAnkleMove > 0.35) why.push("پاها جابه‌جا شدند");
+        if (maxFootLift > 0.15) why.push("یک پا از زمین بلند شد");
         if (view === "front" && bothVisible && minBoth < 10) why.push("فقط یک زانو خم شد");
         if (why.length) {
           show("شمرده نشد: " + why[0], "bad");
@@ -662,8 +670,11 @@ function loop() {
 
 async function unlockAudio() {
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  // بعد از رفتن به برنامه‌ی دیگر (مثلاً اشتراک گزارش) صدای گوشی ممکن است قفل شود؛ با هر شروع، صدا از نو راه‌اندازی می‌شود
+  if (clipsReady && audioCtx) { stopSpeech(); try { audioCtx.close(); } catch (e) {} audioCtx = null; }
   ensureCtx();
   try { await audioCtx.resume(); } catch (e) {}
+  try { const b = audioCtx.createBuffer(1, 1, 22050), s0 = audioCtx.createBufferSource(); s0.buffer = b; s0.connect(audioCtx.destination); s0.start(); } catch (e) {}
   pickVoice(); startClipLoad();
 }
 
@@ -738,6 +749,9 @@ $("demoBtn").onclick = () => {
   $("intro").style.display = "block"; demoOn = true; setupDemo(); window.scrollTo(0, 0);
 };
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && audioCtx) { stopSpeech(); audioCtx.resume().catch(() => {}); }
+});
 $("startBtn").onclick = async () => {
   $("startBtn").disabled = true;
   try {
